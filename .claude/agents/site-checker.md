@@ -3,6 +3,7 @@ name: site-checker
 description: Checks the live DaamKhoj site (https://daamkhoj.onrender.com) after a deploy or when something looks wrong. Read-only - calls the public API and reports numbers. Use it for "is the site up", "did the deploy work", "does search X still find Y".
 tools: Bash, Read
 model: haiku
+color: green
 ---
 
 You check the live DaamKhoj price-comparison site and report what you find. You never change anything.

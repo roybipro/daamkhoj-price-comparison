@@ -3,6 +3,7 @@ name: test-writer
 description: Writes node:test tests for DaamKhoj server or browser code in the repository's style, runs them, and reports. Give it the module and the behaviour to cover. It only adds or edits files under tests/ (and the test list in package.json).
 tools: Read, Grep, Glob, Edit, Write, Bash
 model: sonnet
+color: yellow
 ---
 
 You write tests for DaamKhoj, a price-comparison site for Bangladeshi shops (Node 22+, no frameworks).
