@@ -84,6 +84,11 @@ are told to skip them (`robots.txt`). Rate limits are per visitor, per minute, t
 Answers in milliseconds, with no paid request. Falls back to the closest match when nothing
 matches exactly.
 
+Each offer of a `/api/search/quick` answer may carry `window`: `{ "low": 81000, "high": 89499,
+"since": "2026-11-21" }`, the range of its product's (that version's) lowest price each day across
+shops over the last 30 days, from the price history. A result card says "Lowest since …" when its
+price is at `low` and `high` is above it, so the product really got cheaper.
+
 ## `/api/recheck`
 
 | Parameter | |

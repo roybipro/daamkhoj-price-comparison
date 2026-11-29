@@ -106,6 +106,20 @@ interface ResultCard {
   confirmedInStock: number;
   outOfStock: boolean;
   checkedAt: string;
+  /** "Lowest since 21 Nov" when today's price is the lowest of the last 30 days and it has dropped. */
+  lowTag: string | null;
+}
+
+/* Today's price is a low worth saying only if the product really got cheaper: its version's lowest
+   price across shops was higher on some day of the last 30, and never lower than today's. The range
+   is per version, so a dearer version never counts as a drop; a price that never moved says nothing. */
+function lowTagFor(cheapest: LiveOffer): string | null {
+  const range = cheapest.window;
+  if (!range || range.high <= cheapest.price || cheapest.price > range.low) return null;
+  const since = range.since;
+  const today = new Date(Date.now() + 6 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const days = Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${since}T00:00:00Z`)) / 86_400_000);
+  return days >= 29 ? 'Lowest in 30 days' : `Lowest since ${dayLabel(since)}`;
 }
 
 const keyOf = (offer: LiveOffer): string => offer.product || offer.title.toLowerCase();
@@ -142,7 +156,8 @@ function resultCards(result: LiveResult): ResultCard[] {
       buyableShops,
       confirmedInStock,
       outOfStock: buyable.length === 0,
-      checkedAt
+      checkedAt,
+      lowTag: buyable.length ? lowTagFor(cheapest) : null
     });
   }
   /* Available products first, then sold by the most buyable shops, then cheapest first. */
@@ -174,6 +189,7 @@ function resultCard(card: ResultCard): string {
     <span class="pc-body">
       <span class="pc-name">${escapeHtml(card.title)}</span>
       ${priceTag(card.from, many || card.to > card.from ? 'from' : '')}
+      ${card.lowTag ? `<span class="pc-low" title="From our price history of these shops' pages">${escapeHtml(card.lowTag)}</span>` : ''}
       ${stockLine}
       <span class="pc-shops">${card.shops.slice(0, 4).map(favicon).join('')}${card.shops.length > 4 ? `<span class="dot more">+${card.shops.length - 4}</span>` : ''}
         <span class="pc-meta">${many ? `Compare ${card.shops.length} shops` : '1 shop'}</span></span>

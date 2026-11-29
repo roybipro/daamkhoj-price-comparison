@@ -146,6 +146,9 @@ export interface LiveOffer {
   image?: string;
   /** Which product this price is for, so results can show one card per product. */
   product?: string;
+  /** Its product's (this version's) daily lowest price over the last 30 days: the lowest and highest of
+      those, and the first day of them, from the price history. */
+  window?: { low: number; high: number; since: string };
 }
 
 /** One product on a home-page shelf: where its price starts, and how many shops sell it. */

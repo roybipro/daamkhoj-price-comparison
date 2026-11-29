@@ -755,3 +755,9 @@ nav.tabs .tab-count {
 .share-row { margin: 0 0 14px; }
 .shared-build { display: grid; gap: 10px; margin-bottom: 16px; }
 .shared-build .adv-acts { margin-top: 0; }
+
+.pc-low {
+  align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px;
+  background: var(--ok-tint); color: var(--ok-text); border: 1px solid var(--ok-line); font-size: 12px; font-weight: 600;
+}
+.pc-low::before { content: "↓"; }

@@ -5,7 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { createApi } from '../server/api.mjs';
 import {
-  addList, createHistoryStore, dhakaDay, historyUrlFrom, prune, pullHistoryFile, readHistoryFile, summarize, writeHistoryFile
+  addList, createHistoryStore, dhakaDay, historyUrlFrom, prune, pullHistoryFile, readHistoryFile, recentRange, summarize, writeHistoryFile
 } from '../server/price-history.mjs';
 
 const list = (...entries) => ({ version: 1, shops: { 'a.bd': { entries: entries.map(entry => ({ shop: 'a.bd', ...entry })) } } });
@@ -108,4 +108,42 @@ test('historyUrlFrom sits beside the published price list', () => {
   assert.equal(historyUrlFrom({ PRICE_INDEX_URL: 'https://raw.example/main/data/price-index.json' }), 'https://raw.example/main/data/price-history.ndjson');
   assert.equal(historyUrlFrom({ PRICE_HISTORY_URL: 'https://h', PRICE_INDEX_URL: 'https://x/price-index.json' }), 'https://h');
   assert.equal(historyUrlFrom({}), null);
+});
+
+test('recentRange is the range of a product\'s daily lowest price over the last 30 days', () => {
+  /* Shop A asked 1000 then 900; shop B always 950. The daily lowest went 950 → 900: a real drop. */
+  const series = [
+    { last: '2026-11-28', points: [['2026-11-20', 1000], ['2026-11-26', 900]] },
+    { last: '2026-11-28', points: [['2026-11-20', 950]] }
+  ];
+  assert.deepEqual(recentRange(series, '2026-11-28'), { low: 900, high: 950, since: '2026-11-20' });
+  /* A shop that always asked more is not a drop: the daily lowest never moved. */
+  assert.deepEqual(recentRange([series[1], { last: '2026-11-28', points: [['2026-11-20', 2000]] }], '2026-11-28'),
+    { low: 950, high: 950, since: '2026-11-20' });
+  /* Only the window counts: a price from before it is cut to the window's first day. */
+  assert.deepEqual(recentRange([{ last: '2026-12-31', points: [['2026-10-01', 500], ['2026-12-20', 400]] }], '2026-12-31'),
+    { low: 400, high: 500, since: '2026-12-02' });
+  assert.equal(recentRange([{ last: '2026-11-28', points: [['2026-11-20', null]] }], '2026-11-28'), null);
+});
+
+test('quick search answers carry each product\'s 30-day range, and history trouble never stops a search', async () => {
+  const answer = { query: 'x', groups: [{ label: 'X', comparable: true, offers: [
+    { shop: 'a.bd', url: 'https://a.bd/x', title: 'X', price: 900, inStock: true, product: 'x' },
+    { shop: 'b.bd', url: 'https://b.bd/x', title: 'X', price: 950, inStock: true, product: 'x' }
+  ] }] };
+  const searchIndex = async () => answer;
+  const call = async priceHistory => {
+    const api = createApi({ liveSearch: null, searchIndex, priceHistory, log: () => {} });
+    let body = '';
+    await api({ method: 'GET', headers: {}, socket: {} }, { writeHead: () => {}, end: text => { body = text; } }, new URL('http://x/api/search/quick?q=x'));
+    return JSON.parse(body);
+  };
+  const seen = [];
+  const ranged = await call({ ranges: async lists => { seen.push(...lists); return lists.map(() => ({ low: 900, high: 1000, since: '2026-11-20' })); } });
+  /* One product in one version: its two pages are looked at together. */
+  assert.deepEqual(seen, [['https://a.bd/x', 'https://b.bd/x']]);
+  assert.deepEqual(ranged.groups[0].offers.map(offer => offer.window?.high), [1000, 1000]);
+  assert.equal(answer.groups[0].offers[0].window, undefined, 'the cached answer is not changed');
+  const broken = await call({ ranges: async () => { throw new Error('disk gone'); } });
+  assert.equal(broken.groups[0].offers.length, 2);
 });
