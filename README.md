@@ -16,7 +16,7 @@ every shop's price side by side, cheapest first, with each price read from the s
 - **Saved products**: save a product (in your browser, no account) and the home page shows how
   its price moved since.
 - **Build**: add a PC's parts (or anything bought together) and see the total from the cheapest
-  mix of shops, or from one shop.
+  mix of shops, or from one shop, and share it by link.
 - **Build me a PC**: a budget and a use (gaming, editing, office) give a PC of in-stock parts
   that fit together (socket, memory, power), chosen by rules from real prices.
 - **Web search** on Enter finds shops the crawl doesn't cover.

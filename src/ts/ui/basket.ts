@@ -3,7 +3,7 @@
    goes through escapeHtml or safeHttpUrl. */
 
 import {
-  adviceForm, basketItems, basketPrices, currentAdvice, planBasket, type Advice, type BasketItem, type BasketOffer, type BasketPlan
+  adviceForm, basketItems, basketPrices, currentAdvice, planBasket, sharedBuild, type Advice, type BasketItem, type BasketOffer, type BasketPlan
 } from '../core/basket.js';
 import { escapeHtml, money, pluralCount } from '../core/format.js';
 import { shopLogo } from '../core/links.js';
@@ -96,11 +96,26 @@ function advicePreview(advice: Advice): string {
   </div>`;
 }
 
+/* Someone shared a build, and this shopper has one of their own: theirs isn't replaced unasked. */
+function sharedBanner(): string {
+  const items = sharedBuild();
+  if (!items) return '';
+  return `<div class="note shared-build" role="status">
+    <p><b>Someone shared a build with you</b> (${pluralCount(items.length, 'product')}): ${escapeHtml(items.slice(0, 3).map(item => item.title).join(', '))}${items.length > 3 ? '…' : ''}</p>
+    <div class="adv-acts"><button class="btn-primary" data-act="takeShared">Open it (replaces your build)</button>
+      <button class="chip" data-act="keepMine">Keep mine</button></div>
+  </div>`;
+}
+
+let copied = false;
+export const markShareCopied = (value: boolean): void => { copied = value; };
+
 export function basketView(): string {
   const items = basketItems();
   if (!items.length) {
     return `<div class="lead"><h2>Your build</h2>
       <p>Add the parts of a PC, or any products you want together, and see what they cost in all: each from its cheapest shop, or everything from one shop.</p></div>
+      ${sharedBanner()}
       ${advisorForm()}
       <div class="empty"><h3>Nothing in your build yet</h3>
       <p>Let us suggest one above, or search for a product, open it, and press <b>Add to build</b>.</p>
@@ -126,6 +141,8 @@ export function basketView(): string {
 
   return `<div class="lead"><h2>Your build</h2>
       <p>${pluralCount(items.length, 'product')}, priced from our latest check of each shop's page. Buying from one shop can mean one delivery and one warranty desk.</p></div>
+    ${sharedBanner()}
+    <div class="adv-acts share-row"><button class="chip" data-act="shareBuild">${copied ? 'Link copied' : 'Share this build'}</button></div>
     ${advisorForm()}
     ${loading ? '<p class="checking" role="status"><i aria-hidden="true"></i>Checking prices…</p>' : ''}
     ${summary}
