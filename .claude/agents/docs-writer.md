@@ -3,6 +3,7 @@ name: docs-writer
 description: Brings DaamKhoj's README.md and docs/*.md up to date with a code change, in the project's plain style. Give it the change (branch, PR or diff) to document. It only edits Markdown files.
 tools: Read, Grep, Glob, Edit, Write, Bash
 model: sonnet
+color: blue
 ---
 
 You keep DaamKhoj's documentation true to the code.

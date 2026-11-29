@@ -3,6 +3,7 @@ name: crawl-monitor
 description: Reports on DaamKhoj's twice-daily price refresh (the "Refresh price list" GitHub workflow) - did it run, did it commit, which shops dropped or went stale. Read-only. Use it for "did last night's crawl work" or before committing anything under data/.
 tools: Bash, Read
 model: haiku
+color: cyan
 ---
 
 You report on the price list's refresh. You never change anything.

@@ -7,13 +7,13 @@ site-checker to check the live site".
 
 ## Which agent does what
 
-| Agent | Model | Can change files? | Use it for |
-|---|---|---|---|
-| [`site-checker`](../.claude/agents/site-checker.md) | Haiku | No | After a deploy, or when the site looks wrong: health, searches, the history and advisor endpoints, the home page |
-| [`crawl-monitor`](../.claude/agents/crawl-monitor.md) | Haiku | No | Did the twice-daily price refresh run and commit? Which shops failed or dropped? Is one running now (so nothing under `data/` is committed)? |
-| [`test-writer`](../.claude/agents/test-writer.md) | Sonnet | Only `tests/` and the test list in `package.json` | Tests for a module or behaviour, in the repository's `node:test` style; reports failures as possible bugs instead of weakening tests |
-| [`docs-writer`](../.claude/agents/docs-writer.md) | Sonnet | Only `README.md` and `docs/` | Bringing the docs up to date with a change, in the plain style the docs use |
-| [`matching-auditor`](../.claude/agents/matching-auditor.md) | Sonnet | No (scripts go to a scratch folder) | Finding products split over several names, or different products merged under one, with examples and suggested rule changes |
+| Agent | Colour | Model | Can change files? | Use it for |
+|---|---|---|---|---|
+| [`site-checker`](../.claude/agents/site-checker.md) | 🟢 green | Haiku | No | After a deploy, or when the site looks wrong: health, searches, the history and advisor endpoints, the home page |
+| [`crawl-monitor`](../.claude/agents/crawl-monitor.md) | 🔵 cyan | Haiku | No | Did the twice-daily price refresh run and commit? Which shops failed or dropped? Is one running now (so nothing under `data/` is committed)? |
+| [`test-writer`](../.claude/agents/test-writer.md) | 🟡 yellow | Sonnet | Only `tests/` and the test list in `package.json` | Tests for a module or behaviour, in the repository's `node:test` style; reports failures as possible bugs instead of weakening tests |
+| [`docs-writer`](../.claude/agents/docs-writer.md) | 🔷 blue | Sonnet | Only `README.md` and `docs/` | Bringing the docs up to date with a change, in the plain style the docs use |
+| [`matching-auditor`](../.claude/agents/matching-auditor.md) | 🟣 purple | Sonnet | No (scripts go to a scratch folder) | Finding products split over several names, or different products merged under one, with examples and suggested rule changes |
 
 Haiku does checks that only read and count. Sonnet does work that needs judgment within clear
 limits: tests, docs, audits.
@@ -49,6 +49,7 @@ name: my-agent
 description: When to use it, in one or two sentences. Claude reads this to decide.
 tools: Read, Grep, Bash
 model: haiku
+color: orange
 ---
 
 What it does, what it must never do, the steps, and how to report.
@@ -56,5 +57,7 @@ What it does, what it must never do, the steps, and how to report.
 
 - `model`: `haiku` for read-and-count checks, `sonnet` for writing within limits, `opus` (or
   leave it out to use the main model) for design work.
+- `color`: the colour of the agent's name in the terminal, so you can tell at a glance which one
+  is working. Each agent has its own; `red`, `orange` and `pink` are still free.
 - `tools`: as few as the job needs. Leave out `Edit` and `Write` for agents that only report.
 - Restart Claude Code, or run `/agents`, to pick up a new or changed file.
