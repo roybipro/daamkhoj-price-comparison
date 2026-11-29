@@ -57,6 +57,7 @@ works.
 | [Search](docs/search.md) | Instant search on SQLite, matching rules, Bangla, re-checks, web search |
 | [Crawler](docs/crawler.md) | The price list file, how a crawl works, the nightly job, adding a shop |
 | [API](docs/api.md) | Every endpoint, its parameters and answers |
+| [Subagents](docs/agents.md) | Smaller models for routine checks, tests, docs and matching audits |
 | [MCP](docs/mcp.md) | The price list for AI agents: tools, connecting, limits |
 | [Operations](docs/operations.md) | Hosting, deploys, environment variables, monitoring, troubleshooting |
 | [Frontend](docs/frontend.md) | The browser app: build, rendering, tabs, URL state, look |
