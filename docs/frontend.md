@@ -55,6 +55,11 @@ and `verbatimModuleSyntax` (type-only imports must say `import type`).
   cheapest mix of shops, and the cheapest single shop that has everything (with the shops that
   have the most of it when none has all).
 
+- **Share this build** (Build tab) makes a link, `?view=build&b=…`: base64url JSON of each
+  product's key, search, title (left empty when it is the search) and version; no prices or
+  photos, so whoever opens it sees today's. On a phone it opens the share sheet, elsewhere it
+  copies the link. Opening a link with no build of your own makes it yours; with one, a banner
+  asks before replacing it. `b=` leaves the address on the first render.
 - **Build me a PC** (top of the Build tab): a budget and a use ask `/api/advisor`; the suggested
   parts can replace the build in one press, after which the Build tab prices them as usual.
 

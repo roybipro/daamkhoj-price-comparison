@@ -165,3 +165,21 @@ test('a build is priced as the cheapest mix and as one shop', async () => {
   assert.equal(partial.mix.total, 20000 + 42000);
   assert.equal(partial.shops[0].picks.size, 2);
 });
+
+test('a build survives a shared link, and a damaged link is ignored', async () => {
+  const { decodeBuild, encodeBuild } = await import('../dist/js/core/basket.js');
+  const items = [
+    { key: 'amd ryzen 5 7600', product: 'amd ryzen 5 7600', q: 'AMD Ryzen 5 7600 Processor', title: 'AMD Ryzen 5 7600 Processor', image: 'https://a.bd/x.jpg' },
+    { key: 'kingston fury beast ddr5 ram · 16GB DDR5', product: 'kingston fury beast ddr5 ram', version: '16GB DDR5',
+      q: 'kingston fury beast ddr5', title: 'Kingston Fury Beast 16GB DDR5 — বাংলা' }
+  ];
+  const back = decodeBuild(encodeBuild(items));
+  /* Photos aren't in the link: the shops' pages give them again. */
+  assert.deepEqual(back, items.map(item => ({ ...item, image: null })));
+  for (const damaged of [null, '', '%%%', 'W10', Buffer.from('[["x","y","",""]]').toString('base64url'), Buffer.from('{"a":1}').toString('base64url')]) {
+    assert.equal(decodeBuild(damaged), null, String(damaged));
+  }
+  /* A hand-made link with more than a build holds is cut to fifteen. */
+  const many = Array.from({ length: 40 }, (_, i) => [`p${i}`, `q${i}`, '']);
+  assert.equal(decodeBuild(Buffer.from(JSON.stringify(many)).toString('base64url')).length, 15);
+});

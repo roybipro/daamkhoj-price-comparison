@@ -91,11 +91,14 @@ export function loadBasketPrices(rerender: () => void): void {
         signal: AbortSignal.timeout(15_000), headers: { accept: 'application/json' }
       });
       if (!response.ok) throw new Error(String(response.status));
-      const body = await response.json() as { groups?: { label?: string; offers: (BasketOffer & { product?: string })[] }[] };
+      const body = await response.json() as { groups?: { label?: string; offers: (BasketOffer & { product?: string; image?: string })[] }[] };
       /* Only the version that was added, when it was one of several. */
       const groups = (Array.isArray(body.groups) ? body.groups : []).filter(group => item.version === undefined || group.label === item.version);
       const offers = groups.flatMap(group => group.offers).filter(offer => (offer.product || offer.title.toLowerCase()) === item.product);
       prices.set(item.key, priceIn(groups, item.product) === undefined ? { status: 'unknown' } : { status: 'done', offers: buyable(offers) });
+      /* A build opened from a shared link has no photos: the shops' pages give them. */
+      const photo = !item.image && offers.find(offer => offer.image)?.image;
+      if (photo) store(basketItems().map(saved => (saved.key === item.key ? { ...saved, image: photo } : saved)));
     } catch {
       prices.set(item.key, { status: 'unknown' });
     }
@@ -207,4 +210,74 @@ export function useAdvice(): boolean {
 
 export function dismissAdvice(): void {
   advice = { status: 'idle' };
+}
+
+/* ---------- sharing a build by link ---------- */
+
+/* A shared link carries each product's key, search, name and version, not prices or photos:
+   whoever opens it sees today's prices. Base64url of JSON, so any name survives the address bar. */
+const MAX_TEXT = 300;
+
+function toBase64Url(text: string): string {
+  const bytes = new TextEncoder().encode(text);
+  let binary = '';
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function fromBase64Url(text: string): string {
+  const binary = atob(text.replace(/-/g, '+').replace(/_/g, '/'));
+  return new TextDecoder().decode(Uint8Array.from(binary, char => char.charCodeAt(0)));
+}
+
+/** The build as the value of a link's `b=`. */
+export function encodeBuild(items: BasketItem[]): string {
+  return toBase64Url(JSON.stringify(items.slice(0, MAX_BASKET).map(item =>
+    /* The title is usually the search itself, so '' stands for "the same", halving the link. */
+    [item.product, item.q, item.title === item.q ? '' : item.title, ...(item.version === undefined ? [] : [item.version])])));
+}
+
+/** A shared build from a link's `b=`, or null when it is missing or damaged. Hand-edited links
+    are trimmed to what a build can hold. */
+export function decodeBuild(value: string | null): BasketItem[] | null {
+  if (!value || value.length > 20_000) return null;
+  try {
+    const rows = JSON.parse(fromBase64Url(value)) as unknown;
+    if (!Array.isArray(rows)) return null;
+    const items = rows.slice(0, MAX_BASKET).flatMap((row: unknown): BasketItem[] => {
+      if (!Array.isArray(row) || row.length < 3 || !row.slice(0, 4).every(cell => typeof cell === 'string' && cell.length <= MAX_TEXT)) return [];
+      const [product, q, title, version] = row as string[];
+      if (!product || !q || version === '') return [];
+      return [{ key: version === undefined ? product : `${product} · ${version}`, product, q, title: title || q, image: null, ...(version === undefined ? {} : { version }) }];
+    });
+    return items.length ? [...new Map(items.map(item => [item.key, item])).values()] : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A link that opens this build on any device. */
+export function shareLink(base: string): string {
+  return `${base}?view=build&b=${encodeBuild(basketItems())}`;
+}
+
+/* A shared build waiting for the shopper's choice, when they already have a build of their own. */
+let shared: BasketItem[] | null = null;
+export const sharedBuild = (): BasketItem[] | null => shared;
+
+/** Reads a shared build from the address. With no build of their own, it simply becomes theirs. */
+export function receiveSharedBuild(search: string): void {
+  const items = decodeBuild(new URLSearchParams(search).get('b'));
+  if (!items) return;
+  if (!basketItems().length) store(items);
+  else shared = items;
+}
+
+/** Takes the shared build in place of the shopper's, or lets it go. */
+export function settleSharedBuild(take: boolean): void {
+  if (take && shared) {
+    store(shared);
+    for (const item of shared) prices.delete(item.key);
+  }
+  shared = null;
 }

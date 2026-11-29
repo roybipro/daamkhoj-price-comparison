@@ -751,3 +751,7 @@ nav.tabs .tab-count {
   .adv-field, .adv-field input, .adv-field select { width: 100%; }
   .adv-row .btn-primary { width: 100%; }
 }
+
+.share-row { margin: 0 0 14px; }
+.shared-build { display: grid; gap: 10px; margin-bottom: 16px; }
+.shared-build .adv-acts { margin-top: 0; }

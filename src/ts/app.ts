@@ -2,7 +2,8 @@ import { SNAPSHOT, TRUST_WEIGHTS } from './data/meta.js';
 import { buildCatalog, byBestValue } from './core/catalog.js';
 import { loadShownHistory } from './core/history.js';
 import {
-  basketItems, clearBasket, dismissAdvice, fetchAdvice, loadBasketPrices, removeFromBasket, toggleBasket, useAdvice,
+  basketItems, clearBasket, dismissAdvice, fetchAdvice, loadBasketPrices, receiveSharedBuild, removeFromBasket, settleSharedBuild,
+  shareLink, toggleBasket, useAdvice,
   type AdviceUse, type BasketItem, type BasketOffer
 } from './core/basket.js';
 import { forgetAllSaved, loadSavedPrices, savedItems, toggleSaved, type SavedItem } from './core/saved.js';
@@ -11,7 +12,7 @@ import { createSearch } from './core/search.js';
 import { decodeState, encodeState } from './core/urlstate.js';
 import { toggleTheme } from './core/theme.js';
 import type { Group, LiveState, Offer, RenderContext, SortKey, State, ViewName } from './types.js';
-import { basketView } from './ui/basket.js';
+import { basketView, markShareCopied } from './ui/basket.js';
 import { howView, resultsView, storesView, suggestionsView, toolbarView, trayView } from './ui/views.js';
 
 const catalog = buildCatalog();
@@ -82,6 +83,8 @@ const urlValid = {
   maxCompare: state.maxCompare
 };
 Object.assign(state, decodeState(window.location.search, urlValid));
+/* A shared build's link (?view=build&b=…); the address loses b= on the first render. */
+receiveSharedBuild(window.location.search);
 if (state.q) dom.input.value = state.q;
 
 function passesFilters(offer: Offer): boolean {
@@ -502,6 +505,21 @@ const actions: Record<string, (trigger: HTMLElement) => void> = {
   },
   useAdvice: () => { if (useAdvice()) { render(); window.scrollTo({ top: 0 }); } },
   dismissAdvice: () => { dismissAdvice(); render(); },
+  takeShared: () => { settleSharedBuild(true); render(); },
+  keepMine: () => { settleSharedBuild(false); render(); },
+  shareBuild: () => {
+    const link = shareLink(`${window.location.origin}${window.location.pathname}`);
+    /* A phone's share sheet when there is one (WhatsApp, Messenger…), otherwise the clipboard. */
+    if (typeof navigator.share === 'function') {
+      navigator.share({ title: 'My PC build on DaamKhoj', url: link }).catch(() => {});
+      return;
+    }
+    navigator.clipboard?.writeText(link).then(() => {
+      markShareCopied(true);
+      render();
+      setTimeout(() => { markShareCopied(false); render(); }, 1600);
+    }, () => {});
+  },
   clearSaved: () => { forgetAllSaved(); render(); },
   searchWeb: () => { void startLive(true); },
   allResults: () => { takeStep(); state.product = ''; render(); },
