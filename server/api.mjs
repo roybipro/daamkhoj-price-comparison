@@ -113,6 +113,39 @@ export function createApi({
     return send(res, 502, { error: 'Live search could not finish. Please try again.' });
   };
 
+  /* Each offer gets its product's 30-day range (that version's lowest price each day across its
+     shops), so a result card can say "lowest since …". Copies, so a cached answer is never
+     changed; history trouble never stops a search. */
+  async function withHistory(answer) {
+    if (!priceHistory?.ranges || !Array.isArray(answer?.groups)) return answer;
+    try {
+      const buckets = new Map();
+      answer.groups.forEach((group, at) => {
+        for (const offer of group.offers) {
+          const bucket = `${at}|${offer.product ?? offer.title}`;
+          if (!buckets.has(bucket)) buckets.set(bucket, []);
+          buckets.get(bucket).push(offer.url);
+        }
+      });
+      const names = [...buckets.keys()];
+      const ranges = await priceHistory.ranges(names.map(name => buckets.get(name)));
+      const rangeOf = new Map(names.map((name, at) => [name, ranges[at]]));
+      return {
+        ...answer,
+        groups: answer.groups.map((group, at) => ({
+          ...group,
+          offers: group.offers.map(offer => {
+            const window = rangeOf.get(`${at}|${offer.product ?? offer.title}`);
+            return window ? { ...offer, window } : offer;
+          })
+        }))
+      };
+    } catch (error) {
+      log(`price history for a search failed: ${error.message}`);
+      return answer;
+    }
+  }
+
   async function quick(req, res, url) {
     if (!searchIndex) return send(res, 503, { error: 'The price list is not set up on this server' });
     /* Free to answer, so a looser limit: it only stops a client hammering the server. */
@@ -122,7 +155,7 @@ export function createApi({
     try {
       /* partial=1 while the shopper is still typing the last word. */
       /* A shopper sees the closest thing the list has rather than nothing. */
-      return send(res, 200, await searchIndex(url.searchParams.get('q'), { partial: url.searchParams.get('partial') === '1', closest: true }));
+      return send(res, 200, await withHistory(await searchIndex(url.searchParams.get('q'), { partial: url.searchParams.get('partial') === '1', closest: true })));
     } catch (error) {
       return failed(res, error, 'price list search');
     }

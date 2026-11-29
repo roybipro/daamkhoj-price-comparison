@@ -165,6 +165,22 @@ export function summarize(pageSeries) {
 }
 
 /**
+ * A product's lowest price each day across its pages (summarize), over the `days` up to `today`:
+ * the lowest and highest of those daily lows, and the first day in the window; null when no
+ * page had a buyable price in it. "high" above today's price means the product really got cheaper.
+ */
+export function recentRange(pageSeries, today, days = 30) {
+  const start = addDays(today, -(days - 1));
+  const prices = summarize(pageSeries).days.filter(([day, price]) => day >= start && price !== null);
+  if (!prices.length) return null;
+  return {
+    low: Math.min(...prices.map(([, price]) => price)),
+    high: Math.max(...prices.map(([, price]) => price)),
+    since: prices[0][0]
+  };
+}
+
+/**
  * The server's copy of the history: the file copied into a SQLite database on disk, rebuilt when
  * the file changes. `lookup(urls)` answers with summarize()'s shape.
  */
@@ -220,6 +236,24 @@ export function createHistoryStore(file, { log = () => {}, checkEveryMs = 60_000
 
   return {
     reload,
+    /** For each list of a product's pages, its 30-day range (recentRange), or null. */
+    async ranges(urlLists, today = dhakaDay(Date.now())) {
+      if (loading) await loading;
+      if (!db) return urlLists.map(() => null);
+      const find = db.prepare('SELECT series FROM pages WHERE url = ?');
+      const seen = new Map();
+      const seriesOf = url => {
+        if (!seen.has(url)) {
+          const row = find.get(url);
+          seen.set(url, row ? (([last, points]) => ({ last, points }))(JSON.parse(row.series)) : null);
+        }
+        return seen.get(url);
+      };
+      return urlLists.map(urls => {
+        const series = urls.map(seriesOf).filter(Boolean);
+        return series.length ? recentRange(series, today) : null;
+      });
+    },
     async lookup(urls) {
       if (loading) await loading;
       if (!db) return { days: [] };

@@ -45,6 +45,9 @@ and `verbatimModuleSyntax` (type-only imports must say `import type`).
   each product's price today from the price list (the same quick search that found it, so it
   matches the product page), with "Down ৳…"/"Up ৳…" against the price when it was saved. A
   saved card reopens its search and product.
+- A result card shows **↓ Lowest since 21 Nov** (or "Lowest in 30 days" once the history is that
+  old) when its price is the lowest its version has been in the last 30 days and it has been higher:
+  the offers' `window` from the quick search (`lowTagFor` in `src/ts/ui/live.ts`).
 - A product page fetches its **price history** once (`src/ts/core/history.ts`, `/api/history`)
   and draws it in `src/ts/ui/live.ts`; the line ends on the price shown now.
 
