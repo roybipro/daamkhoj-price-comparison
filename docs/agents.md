@@ -61,3 +61,25 @@ What it does, what it must never do, the steps, and how to report.
   is working. Each agent has its own; `red`, `orange` and `pink` are still free.
 - `tools`: as few as the job needs. Leave out `Edit` and `Write` for agents that only report.
 - Restart Claude Code, or run `/agents`, to pick up a new or changed file.
+
+## Live visual feed
+
+`/agents.html` (also `/agents`) shows the live topology and Server-Sent Events stream across the
+three peer coordinators (`Antigravity`, `Claude Code`, `OpenCode`), every subagent in
+`.claude/agents/*.md`, Antigravity's built-in subagents, and the server's background workers
+(`index-puller`, `freshener`, `rechecker`, `advisor`, `mcp-server`).
+
+- `GET /api/agents` returns the discovered roster, current health counts, and recent events
+  (capped at 100 in memory).
+- `GET /api/agents/stream` streams `snapshot` and `activity` events over SSE (at most 25 open
+  connections, with a 25-second keepalive).
+- `POST /api/agents/probe` (`{"agent":"site-checker"}` or `{"agent":"matching-auditor"}`) runs a
+  read-only check against the loaded price list and broadcasts its steps to open viewers.
+- `POST /api/agents/event` accepts live task steps from a direct local loopback socket (or with
+  `Authorization: Bearer $AGENT_FEED_TOKEN` when set). From a terminal or subagent run:
+
+```sh
+node tools/agent-emit.mjs --agent=crawl-monitor --status=ok --summary="Checked refresh workflow: 0 drops"
+```
+
+The feed never stores or sends visitor IP addresses, raw shopper search queries, or secrets.

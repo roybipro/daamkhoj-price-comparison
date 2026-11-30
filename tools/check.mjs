@@ -33,16 +33,18 @@ for await (const file of walk(path.join(dist, 'js'))) {
   }
 }
 
-/* 2. index.html only references files that exist */
-const html = await readFile(path.join(dist, 'index.html'), 'utf8');
-for (const match of html.matchAll(/(?:src|href)="((?!https?:|data:|#)[^"]+)"/g)) {
-  const raw = match[1];
-  /* A bare "./" is the home link, which resolves to index.html at runtime. */
-  const target = raw.endsWith('/')
-    ? path.join(dist, 'index.html')
-    : path.join(dist, raw.replace(/^\.\//, ''));
-  await readFile(target, 'utf8')
-    .catch(() => errors.push(`index.html points at a missing file: ${raw}`));
+/* 2. index.html and agents.html only reference files that exist */
+for (const page of ['index.html', 'agents.html']) {
+  const html = await readFile(path.join(dist, page), 'utf8');
+  for (const match of html.matchAll(/(?:src|href)="((?!https?:|data:|#)[^"]+)"/g)) {
+    const raw = match[1].split('?')[0];
+    /* A bare "./" is the home link, which resolves to index.html at runtime. */
+    const target = raw.endsWith('/')
+      ? path.join(dist, 'index.html')
+      : path.join(dist, raw.replace(/^\.\//, ''));
+    await readFile(target, 'utf8')
+      .catch(() => errors.push(`${page} points at a missing file: ${raw}`));
+  }
 }
 
 /* 3. the catalogue hangs together */
