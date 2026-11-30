@@ -6,6 +6,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { clientAddressFrom, createApi, createDefaultLiveSearch, createRateLimiter, startWarming } from '../server/api.mjs';
+import { createAgentFeed } from '../server/agent-feed.mjs';
 import { createMcp } from '../server/mcp.mjs';
 import { createRechecker } from '../server/recheck.mjs';
 import { createRobots } from '../server/robots.mjs';
@@ -30,12 +31,21 @@ const liveSearch = createDefaultLiveSearch(process.env);
 const indexFile = process.env.PRICE_INDEX_FILE || path.join(root, 'data', 'price-index.json');
 /* Re-reading a page has to fit inside a shopper's wait, so its time limit is short. */
 const rechecker = createRechecker({ fetchPage: url => fetchPublic(url, { timeoutMs: 8_000 }), robots: createRobots(url => fetchPublic(url)) });
+let agentFeed = null;
 const searchIndex = watchIndexFile(indexFile, {
   log: console.log,
   /* Each list that loads gets photos for its home-page cards that have none. */
   onLoad: async index => {
     const { filled, missing } = await rechecker.fillPhotos(index);
     console.log(`photos: found ${filled} for home page cards; ${missing} still have none`);
+    agentFeed?.emit({
+      agent: 'index-puller',
+      target: 'claude-code',
+      status: 'ok',
+      summary: `Price list loaded: ${(index.size ?? 0).toLocaleString('en-IN')} prices across ${index.shops ?? 0} shops`,
+      detail: `Filled ${filled} missing home-card photos (${missing} remaining)`,
+      source: 'watch'
+    });
   }
 });
 void searchIndex.browse().catch(() => {});
@@ -46,8 +56,26 @@ void searchIndex.browse().catch(() => {});
 if (process.env.PRICE_INDEX_URL) {
   const pulled = {};
   const pull = () => pullIndexFile(process.env.PRICE_INDEX_URL, indexFile, { cache: pulled }).then(
-    changed => console.log(`price list: ${changed ? 'downloaded a newer list' : 'already current'}`),
-    error => console.log(`price list: download failed (${error.message}); keeping the last one`)
+    changed => {
+      console.log(`price list: ${changed ? 'downloaded a newer list' : 'already current'}`);
+      agentFeed?.emit({
+        agent: 'index-puller',
+        target: 'claude-code',
+        status: 'ok',
+        summary: changed ? 'Downloaded a newer published price list' : 'Checked published price list (ETag unchanged)',
+        source: 'pull'
+      });
+    },
+    error => {
+      console.log(`price list: download failed (${error.message}); keeping the last one`);
+      agentFeed?.emit({
+        agent: 'index-puller',
+        target: 'claude-code',
+        status: 'warn',
+        summary: 'Published price list check failed; keeping current list',
+        source: 'pull'
+      });
+    }
   );
   void pull();
   setInterval(pull, (Number(process.env.PRICE_INDEX_PULL_HOURS) || 1) * 60 * 60 * 1000).unref();
@@ -70,23 +98,52 @@ if (historyUrl) {
   }, 60_000).unref();
 }
 const recheck = async (query, options) => rechecker(await searchIndex.index(), query, options);
-/* Between nightly crawls, the pages behind the home page's products are re-read in the
-   background: two products a minute by default (FRESHEN_EVERY_SECONDS; 0 turns it off). */
+const advise = async request => adviseBuild(await searchIndex.index(), request);
+agentFeed = createAgentFeed({
+  rootDir: root,
+  searchIndex,
+  advise,
+  token: process.env.AGENT_FEED_TOKEN ?? '',
+  clientHeader: process.env.CLIENT_IP_HEADER ?? '',
+  allowSnapshot: createRateLimiter({ limit: 60 }),
+  allowStream: createRateLimiter({ limit: 15 }),
+  allowProbe: createRateLimiter({ limit: 6 })
+});
 const freshenEvery = Number(process.env.FRESHEN_EVERY_SECONDS ?? 60);
 if (freshenEvery > 0) {
-  createFreshener({ recheck: rechecker, getIndex: () => searchIndex.index(), log: console.log }).start(freshenEvery * 1000);
+  createFreshener({
+    recheck: rechecker,
+    getIndex: () => searchIndex.index(),
+    log: console.log,
+    onTick: ({ products, pages, changed, durationMs }) => {
+      agentFeed.emit({
+        agent: 'freshener',
+        target: 'claude-code',
+        status: 'ok',
+        summary: `Freshened ${products} shelf product(s): ${pages} shop page(s) read, ${changed} updated`,
+        durationMs,
+        source: 'freshen'
+      });
+    }
+  }).start(freshenEvery * 1000);
 }
-/* CLIENT_IP_HEADER names the header the host's proxy fills with the visitor's real address
-   (cf-connecting-ip on Render, which sits behind Cloudflare), so each visitor gets their own
-   rate limit and a made-up X-Forwarded-For buys nothing. Unset, the connection's address is used. */
-const advise = async request => adviseBuild(await searchIndex.index(), request);
-const api = createApi({ liveSearch, searchIndex, recheck, priceHistory, advise, clientHeader: process.env.CLIENT_IP_HEADER });
+const api = createApi({ liveSearch, searchIndex, recheck, priceHistory, advise, agentFeed, clientHeader: process.env.CLIENT_IP_HEADER });
 /* POST /mcp: the same price list for AI agents (server/mcp.mjs), with its own per-visitor limits. */
 const mcp = createMcp({
   searchIndex, recheck,
   allowQuick: createRateLimiter({ limit: 60 }), allowRecheck: createRateLimiter({ limit: 10 }),
   clientAddress: req => clientAddressFrom(req, process.env.CLIENT_IP_HEADER ?? ''),
-  siteUrl: process.env.SITE_URL || 'https://daamkhoj.onrender.com'
+  siteUrl: process.env.SITE_URL || 'https://daamkhoj.onrender.com',
+  onActivity: ({ tool, fresh, durationMs }) => {
+    agentFeed.emit({
+      agent: 'mcp-server',
+      target: 'claude-code',
+      status: 'ok',
+      summary: `Answered MCP ${tool}${fresh ? ' (with fresh shop check)' : ''}`,
+      durationMs,
+      source: 'mcp'
+    });
+  }
 });
 
 /* PRICE_INDEX_REFRESH_HOURS runs the crawl from here, in its own process so a long crawl never
@@ -181,6 +238,7 @@ createServer(async (req, res) => {
     res.writeHead(400, { 'content-type': 'text/plain' }).end('bad request');
     return;
   }
+  if (pathname === '/agents' || pathname === '/agents/') pathname = '/agents.html';
   const target = path.resolve(dir, '.' + pathname);
   if (target !== dir && !target.startsWith(dir + path.sep)) {
     res.writeHead(403, { 'content-type': 'text/plain' }).end('forbidden');

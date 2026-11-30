@@ -28,7 +28,7 @@ if (noEmit) {
 }
 
 /* tsc emitted dist/js; the rest of src/ is copied through untouched. */
-for (const entry of ['index.html', 'styles', 'assets']) {
+for (const entry of ['index.html', 'agents.html', 'styles', 'assets']) {
   await cp(path.join(src, entry), path.join(out, entry), { recursive: true });
 }
 

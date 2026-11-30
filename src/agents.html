@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live Agent &amp; Subagent Feed | DaamKhoj</title>
+<meta name="description" content="Real-time visual topology and Server-Sent Events stream of DaamKhoj coordinators, Claude Code subagents, Antigravity subagents, and live server workers.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#141311">
+<script>
+  (function () {
+    var saved = null;
+    try { saved = localStorage.getItem('daamkhoj:theme'); } catch (e) { /* storage blocked */ }
+    var theme = saved === 'light' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = theme;
+    if (theme === 'light') document.querySelector('meta[name="theme-color"]').setAttribute('content', '#f7f5f0');
+  })();
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Lato:wght@400;700&family=Montserrat:wght@500;600;700;800&display=swap" rel="stylesheet">
+<link rel="icon" href="assets/favicon-taka.svg" type="image/svg+xml">
+<link rel="stylesheet" href="styles/tokens.css">
+<link rel="stylesheet" href="styles/base.css">
+<link rel="stylesheet" href="styles/layout.css">
+<link rel="stylesheet" href="styles/agents.css">
+</head>
+<body>
+
+<a class="skip-link" href="#main-heading">Skip to main content</a>
+
+<header class="top">
+  <div class="wrap top-in">
+    <a class="brand" href="./" aria-label="DaamKhoj — home">
+      <span class="brand-mark" aria-hidden="true">
+        <svg width="24" height="24" viewBox="7 7 50 50" fill="none">
+          <path class="bm-tag" d="M8.5 32 21 15.5c.8-1 2-1.5 3.2-1.5H52a4 4 0 0 1 4 4v28a4 4 0 0 1-4 4H24.2c-1.2 0-2.4-.6-3.2-1.5L8.5 32Z"/>
+          <circle class="bm-hole" cx="19" cy="32" r="3"/>
+          <path class="bm-taka" d="M29 22.5c1.3-1.6 4.5-1.2 4.5 1.8V37c0 3.6 2.3 5.5 5.3 5.5s5.2-2.2 5.2-5c0-2.4-1.6-3.8-3.6-3.8M28 28.5h11.5" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </span>
+      <span class="brand-name">DaamKhoj <span lang="bn">দামখোঁজ</span></span>
+    </a>
+
+    <nav class="agent-nav" aria-label="Primary">
+      <a href="./" class="nav-pill">Prices</a>
+      <a href="./?view=stores" class="nav-pill">Shops</a>
+      <a href="./?view=build" class="nav-pill">Build</a>
+      <a href="agents.html" class="nav-pill" aria-current="page">Live Agents</a>
+    </nav>
+
+    <button class="theme-toggle" type="button" id="theme-btn" aria-label="Switch colour theme">
+      <span class="in-light">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+      </span>
+      <span class="in-dark">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M19.1 4.9l-1.8 1.8M6.7 17.3l-1.8 1.8"/></svg>
+      </span>
+    </button>
+  </div>
+</header>
+
+<main class="wrap agents-main">
+  <div id="sr-announcer" class="sr" aria-live="polite" aria-atomic="true"></div>
+
+  <div class="agents-hero">
+    <div class="agents-hero-copy">
+      <div class="stream-row">
+        <span class="stream-pill" id="stream-badge" data-state="connecting">
+          <span class="pulse-dot" aria-hidden="true"></span>
+          <span id="stream-label">Connecting to SSE stream…</span>
+        </span>
+        <span class="telemetry-strip num" id="telemetry-strip">Loading server telemetry…</span>
+      </div>
+      <h1 id="main-heading" tabindex="-1">Live Agent &amp; Subagent Feed</h1>
+      <p class="agents-sub">Real-time topology and activity stream across DaamKhoj peer coordinators, <code>.claude/agents/*.md</code> specialists, Antigravity subagents, and background server workers.</p>
+    </div>
+
+    <div class="probe-actions">
+      <button type="button" class="act-btn primary" id="run-site-checker" data-probe="site-checker">
+        <span class="dot-inline" style="--agent-c:#4cd08a" aria-hidden="true"></span>
+        Run site-checker live
+      </button>
+      <button type="button" class="act-btn" id="run-matching-auditor" data-probe="matching-auditor">
+        <span class="dot-inline" style="--agent-c:#b388ff" aria-hidden="true"></span>
+        Run matching-auditor
+      </button>
+      <button type="button" class="act-btn ghost" id="toggle-stream">Pause stream</button>
+    </div>
+  </div>
+
+  <div class="topology-grid">
+    <figure class="topology-card">
+      <div class="card-head">
+        <h2>Orchestration Topology</h2>
+        <span class="legend-inline">
+          <span><i class="swatch" style="background:#4cd08a"></i>Antigravity</span>
+          <span><i class="swatch" style="background:#f0915a"></i>Claude Code</span>
+          <span><i class="swatch" style="background:#b388ff"></i>OpenCode</span>
+        </span>
+      </div>
+      <div class="svg-stage">
+        <svg id="topology-svg" role="img" aria-labelledby="topology-title topology-desc" viewBox="0 0 1080 460">
+          <title id="topology-title">Live DaamKhoj agent and subagent network</title>
+          <desc id="topology-desc">Three peer coordinators at the top connect to nine specialized Claude and Antigravity subagents in the middle row and five live server workers along the bottom row.</desc>
+          <g id="svg-lanes"></g>
+          <g id="svg-edges"></g>
+          <g id="svg-packets"></g>
+          <g id="svg-nodes"></g>
+        </svg>
+      </div>
+      <figcaption class="stage-caption">
+        Select any agent below or in the diagram to inspect its model, write boundary, tools, and live events.
+      </figcaption>
+    </figure>
+
+    <aside class="inspector-card" aria-labelledby="inspector-heading">
+      <div class="card-head">
+        <h2 id="inspector-heading">Agent Inspector</h2>
+        <span class="tier-chip" id="insp-tier">Coordinator</span>
+      </div>
+      <div id="inspector-body" class="inspector-body">
+        <p class="dim-note">Select an agent to view its configuration and live telemetry.</p>
+      </div>
+    </aside>
+  </div>
+
+  <section class="roster-section" aria-labelledby="roster-heading">
+    <div class="section-bar">
+      <h2 id="roster-heading">Active Roster</h2>
+      <span class="count-meta num" id="roster-count">0 agents</span>
+    </div>
+    <ul id="roster-list" class="roster-list" role="list"></ul>
+  </section>
+
+  <section class="feed-section" aria-labelledby="feed-heading">
+    <div class="section-bar feed-bar">
+      <div>
+        <h2 id="feed-heading">Live Event Stream</h2>
+        <p class="feed-sub" id="feed-sub">Streaming live SSE activity from server workers, probes, and local CLI subagents.</p>
+      </div>
+      <div class="feed-filters" role="group" aria-label="Filter stream by agent tier">
+        <button type="button" class="filter-chip" data-tier="all" aria-pressed="true">All</button>
+        <button type="button" class="filter-chip" data-tier="claude-subagent" aria-pressed="false">Claude Subagents</button>
+        <button type="button" class="filter-chip" data-tier="antigravity-subagent" aria-pressed="false">Antigravity Subagents</button>
+        <button type="button" class="filter-chip" data-tier="runtime-worker" aria-pressed="false">Runtime Workers</button>
+        <button type="button" class="filter-chip" data-tier="selected" aria-pressed="false">Selected Agent</button>
+      </div>
+    </div>
+
+    <ol id="event-list" class="event-list" role="list"></ol>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap in">
+    <p class="fine"><b>Privacy &amp; Safety:</b> this live feed shows subagent probes, local CLI tasks (via <code>node tools/agent-emit.mjs</code>), and aggregate background worker counts. It never records visitor IP addresses, shopper search queries, or server credentials. <a href="./">Back to DaamKhoj price comparison</a>.</p>
+  </div>
+</footer>
+
+<script type="module" src="js/agents-feed.js"></script>
+</body>
+</html>

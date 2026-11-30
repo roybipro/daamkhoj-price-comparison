@@ -4,6 +4,7 @@
    GET /api/search?q=… runs the paid web search and adds the price list's answer to it.
    GET /api/history?url=…&url=… gives one product's real price history, from its shop pages' urls.
    GET /api/advisor?budget=…&use=gaming|editing|office suggests a PC whose parts fit together, from the price list.
+   GET /api/agents (+ /stream, POST /probe, POST /event) serves the live visual feed of agents and workers.
    GET /api/health says whether the site is serving prices, and how old they are, for uptime checks.
    Credentials come from the environment and stay on the server; nothing here returns or logs them. */
 
@@ -93,7 +94,7 @@ function combine(web, listed) {
 }
 
 export function createApi({
-  liveSearch, searchIndex = null, recheck = null, priceHistory = null, advise = null,
+  liveSearch, searchIndex = null, recheck = null, priceHistory = null, advise = null, agentFeed = null,
   allowClient = createRateLimiter(), allowQuick = createRateLimiter({ limit: 120 }), allowRecheck = createRateLimiter({ limit: 30 }),
   clientHeader = '', log = console.error
 }) {
@@ -168,7 +169,17 @@ export function createApi({
       return send(res, STATUS.rate, { error: 'Too many requests. Please wait a minute and try again.' });
     }
     try {
-      return send(res, 200, await recheck(url.searchParams.get('q'), { product: url.searchParams.get('product') ?? '' }));
+      const started = Date.now();
+      const answer = await recheck(url.searchParams.get('q'), { product: url.searchParams.get('product') ?? '' });
+      agentFeed?.emit({
+        agent: 'rechecker',
+        target: 'claude-code',
+        status: 'ok',
+        summary: `Re-read ${answer?.rechecked ?? 0} shop page(s); ${answer?.changed ?? 0} price/stock update(s)`,
+        durationMs: Date.now() - started,
+        source: 'api'
+      });
+      return send(res, 200, answer);
     } catch (error) {
       return failed(res, error, 'price re-check');
     }
@@ -209,7 +220,19 @@ export function createApi({
       return send(res, STATUS.rate, { error: 'Too many requests. Please wait a minute and try again.' });
     }
     try {
-      return send(res, 200, await advise({ budget: url.searchParams.get('budget'), use: url.searchParams.get('use') }));
+      const started = Date.now();
+      const use = url.searchParams.get('use');
+      const plan = await advise({ budget: url.searchParams.get('budget'), use });
+      const safeUse = ['gaming', 'editing', 'office'].includes(String(use ?? '').toLowerCase()) ? String(use).toLowerCase() : 'pc';
+      agentFeed?.emit({
+        agent: 'advisor',
+        target: 'claude-code',
+        status: 'ok',
+        summary: `Planned ${safeUse} build: ${plan?.parts?.length ?? 0} compatible in-stock parts`,
+        durationMs: Date.now() - started,
+        source: 'api'
+      });
+      return send(res, 200, plan);
     } catch (error) {
       if (error instanceof RangeError) return send(res, 400, { error: error.message });
       return failed(res, error, 'build advisor');
@@ -237,6 +260,10 @@ export function createApi({
   }
 
   return async function handle(req, res, url) {
+    if (url.pathname === '/api/agents' || url.pathname.startsWith('/api/agents/')) {
+      if (!agentFeed) return send(res, 503, { error: 'Live agent feed is not set up on this server' });
+      return agentFeed.handle(req, res, url, clientAddress);
+    }
     if (req.method !== 'GET') return send(res, 405, { error: 'Use GET' });
     if (url.pathname === '/api/health') return health(req, res);
     if (url.pathname === '/api/browse') return browse(req, res);

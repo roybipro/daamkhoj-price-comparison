@@ -95,7 +95,7 @@ class ToolError extends Error {}
 
 export function createMcp({
   searchIndex, recheck = null, allowQuick = () => true, allowRecheck = () => true,
-  clientAddress = () => '', siteUrl = 'https://daamkhoj.onrender.com', version = '1.0.0', log = console.error
+  clientAddress = () => '', siteUrl = 'https://daamkhoj.onrender.com', version = '1.0.0', log = console.error, onActivity = null
 }) {
   const site = String(siteUrl).replace(/\/+$/, '');
 
@@ -127,9 +127,18 @@ export function createMcp({
   }
 
   async function callTool(params, req) {
+    const started = Date.now();
     try {
-      if (params?.name === 'compare_prices') return await comparePrices(params.arguments ?? {}, req);
-      if (params?.name === 'list_shops') return await listShops(req);
+      if (params?.name === 'compare_prices') {
+        const out = await comparePrices(params.arguments ?? {}, req);
+        onActivity?.({ tool: 'compare_prices', fresh: Boolean(params.arguments?.fresh), durationMs: Date.now() - started });
+        return out;
+      }
+      if (params?.name === 'list_shops') {
+        const out = await listShops(req);
+        onActivity?.({ tool: 'list_shops', fresh: false, durationMs: Date.now() - started });
+        return out;
+      }
     } catch (error) {
       if (!(error instanceof ToolError)) log(`mcp ${params?.name} failed: ${error.message}`);
       return { content: [{ type: 'text', text: error instanceof ToolError ? error.message : 'The tool failed. Try again.' }], isError: true };
