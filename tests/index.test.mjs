@@ -1045,6 +1045,13 @@ test('the home page counts come from the list being served, never a number writt
   assert.equal(withCounts(html, null), html);
   const home = await pageMeta(new URL('https://x.test/'), { base: 'https://x.test', search: async () => null, counts: { shops: 31, prices: 1 } });
   assert.match(home.description, /from 31 Bangladeshi online shops/);
+  /* The home page says who runs the site, linked to the site itself. */
+  const [site, org] = home.jsonLd['@graph'];
+  assert.equal(site['@type'], 'WebSite');
+  assert.equal(site.publisher['@id'], org['@id']);
+  assert.equal(org['@type'], 'Organization');
+  assert.equal(org.logo.url, 'https://x.test/assets/logo-512.png');
+  assert.equal(site.potentialAction.target.urlTemplate, 'https://x.test/?q={search_term_string}');
 });
 
 test('a graphics card tier (Ti, Super, XT) is a different card unless asked for', () => {
