@@ -1,15 +1,13 @@
 /* The brand of a home-page card, read from its name, so the shelves can be filtered by brand.
    Names start with the brand nearly always ("Samsung Galaxy A16", "ASUS ROG Strix B850"), and the
    few that start with a product line instead ("iPhone 17", "Galaxy S24", "Redmi Note 14") are
-   told apart below. Redmi and Poco are shown as brands of their own, the way shoppers ask for them. */
+   told apart below. Redmi and Poco count as Xiaomi, so picking Xiaomi shows every Xiaomi phone. */
 
 /* A product line that names its brand, checked at the start of the name. */
 const LINES: [RegExp, string][] = [
   [/^(iphone|ipad|macbook|imac|airpods|airtag|apple)\b/, 'Apple'],
   [/^(galaxy|samsung)\b/, 'Samsung'],
-  [/^(xiaomi |mi )?redmi\b/, 'Redmi'],
-  [/^(xiaomi )?poco\b/, 'Poco'],
-  [/^(xiaomi|mi|airdots)\b/, 'Xiaomi'],
+  [/^(xiaomi|mi|redmi|poco|airdots)\b/, 'Xiaomi'],
   [/^(pixel|google)\b/, 'Google'],
   [/^(playstation|ps5|ps4)\b/, 'Sony'],
   [/^(xbox|surface)\b/, 'Microsoft'],
