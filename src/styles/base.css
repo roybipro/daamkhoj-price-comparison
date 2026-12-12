@@ -3,7 +3,7 @@
 
 :where(*, *::before, *::after) { box-sizing: border-box; }
 
-html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+html { -webkit-text-size-adjust: 100%; }
 
 body {
   margin: 0;
@@ -48,6 +48,5 @@ button { -webkit-tap-highlight-color: transparent; }
 .tier-closed { color: var(--tier-closed); }
 
 @media (prefers-reduced-motion: reduce) {
-  html { scroll-behavior: auto; }
   :where(*, *::before, *::after) { transition: none !important; animation: none !important; }
 }
