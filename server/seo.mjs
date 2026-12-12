@@ -100,6 +100,7 @@ export async function pageMeta(url, { base, search, counts }) {
     title: `${display} price in Bangladesh — from ${taka(low)} at ${shops} ${shops === 1 ? 'shop' : 'shops'} | ${SITE_NAME}`,
     description: `${display}: ${offers.length} ${offers.length === 1 ? 'price' : 'prices'} from ${shops} Bangladeshi ${shops === 1 ? 'shop' : 'shops'}, lowest ${taka(low)} at ${cheapest.shop}. Each price is read from the shop's own website, with the time it was checked.`,
     canonical: searchUrl(base, query),
+    ...(image && /^https:\/\//.test(image) ? { image } : {}),
     jsonLd: {
       '@context': 'https://schema.org',
       '@type': 'Product',
@@ -170,5 +171,8 @@ export function withMeta(html, meta) {
     .replace(/<meta name="description" content="[^"]*">/, () => `<meta name="description" content="${description}">`)
     .replace(/<meta property="og:title" content="[^"]*">/, () => `<meta property="og:title" content="${title}">`)
     .replace(/<meta property="og:description" content="[^"]*">/, () => `<meta property="og:description" content="${description}">`)
+    /* A product page shares the product's own photo; every other page keeps the site's card. */
+    .replace(/<meta property="og:image" content="[^"]*">\n<meta property="og:image:width" content="[^"]*">\n<meta property="og:image:height" content="[^"]*">\n<meta property="og:image:alt" content="[^"]*">/,
+      card => meta.image ? `<meta property="og:image" content="${escapeAttr(meta.image)}">\n<meta property="og:image:alt" content="${title}">` : card)
     .replace('</head>', () => `${extra}\n</head>`);
 }

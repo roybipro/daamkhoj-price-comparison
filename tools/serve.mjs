@@ -216,8 +216,17 @@ async function headFor(url, counts) {
 }
 
 /* ES modules need an http(s) origin, so this stands in for the static host locally. */
+const siteHost = new URL(siteUrl).host;
 createServer(async (req, res) => {
   const url = new URL(req.url, `http://${host}`);
+  /* Pages asked for on the old onrender.com address move to the site's own address, so search
+     engines keep one copy of each page there. The API and /mcp still answer on the old address,
+     for tools and monitors that call it directly. */
+  if (req.headers.host?.endsWith('.onrender.com') && !siteHost.endsWith('.onrender.com')
+    && (req.method === 'GET' || req.method === 'HEAD') && !url.pathname.startsWith('/api/') && url.pathname !== '/mcp') {
+    res.writeHead(301, { location: `${siteUrl}${url.pathname}${url.search}`, 'cache-control': 'public, max-age=86400' }).end();
+    return;
+  }
   if (url.pathname.startsWith('/api/')) return api(req, res, url);
   if (url.pathname === '/mcp') return mcp(req, res);
   if (url.pathname === '/robots.txt') {

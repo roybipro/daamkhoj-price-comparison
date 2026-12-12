@@ -1,6 +1,6 @@
 # Operations
 
-How the live site at <https://daamkhoj.onrender.com> is built, deployed, watched and fixed.
+How the live site at <https://damkhoj.tech> (Render service `daamkhoj`, behind Cloudflare) is built, deployed, watched and fixed.
 
 ## Hosting
 
@@ -33,7 +33,7 @@ Set on Render; for local runs copy `.env.example` to `.env`.
 | Variable | Default | |
 |---|---|---|
 | `HOST` / `PORT` | `127.0.0.1` / `5173` | Render needs `HOST=0.0.0.0` |
-| `SITE_URL` | `https://daamkhoj.onrender.com` | Base for canonical links and the sitemap |
+| `SITE_URL` | `https://damkhoj.tech` | Base for canonical links and the sitemap; pages asked for on `*.onrender.com` are redirected here (301), except `/api/` and `/mcp` |
 | `CLIENT_IP_HEADER` | none | Header holding each visitor's real address; `cf-connecting-ip` on Render |
 | `PRICE_INDEX_FILE` | `data/price-index.json` | Where the list is read and saved |
 | `PRICE_INDEX_URL` | none | Raw GitHub URL of the list: checked on start and every… |
