@@ -419,6 +419,16 @@ select option { background: var(--surface); color: var(--text); }
 .brand-chip:hover { border-color: var(--line); color: var(--text); }
 .brand-chip[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--bg); font-weight: 600; }
 .brand-chip[aria-pressed="true"] .n { color: inherit; opacity: .7; }
+.brand-rows { display: grid; gap: 4px; }
+.brand-row { display: grid; grid-template-columns: 150px 1fr; gap: 12px; align-items: start; padding: 10px 0; border-top: 1px solid var(--line); }
+.brand-row:first-child { border-top: 0; }
+.brand-cat {
+  display: inline-flex; align-items: center; gap: 8px; padding: 6px 0; border: 0; background: none;
+  color: var(--text); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; text-align: start;
+}
+.brand-cat:hover { color: var(--brand); }
+.brand-row .brand-bar { margin: 0; }
+@media (max-width: 560px) { .brand-row { grid-template-columns: 1fr; gap: 6px; } }
 .brand-more { flex-basis: 100%; }
 .brand-more > summary { cursor: pointer; font-size: 13px; color: var(--muted); padding: 4px 2px; width: max-content; }
 .brand-more > summary:hover { color: var(--text); }

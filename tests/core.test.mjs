@@ -189,8 +189,8 @@ test('a build survives a shared link, and a damaged link is ignored', async () =
 test('a card\'s brand is read from its name, product lines included, and the home page filters by it', () => {
   for (const [name, brand] of [
     ['iPhone 17 Pro Max', 'Apple'], ['MacBook Air M4', 'Apple'], ['Galaxy S24 Ultra', 'Samsung'],
-    ['Samsung Galaxy A16', 'Samsung'], ['Redmi Note 14', 'Redmi'], ['Xiaomi Redmi Note 14 Pro', 'Redmi'],
-    ['Xiaomi Poco X7', 'Poco'], ['Xiaomi Mi Band 9', 'Xiaomi'], ['Honor X9c', 'Honor'], ['ASUS ROG Strix G16', 'ASUS'],
+    ['Samsung Galaxy A16', 'Samsung'], ['Redmi Note 14', 'Xiaomi'], ['Xiaomi Redmi Note 14 Pro', 'Xiaomi'],
+    ['Xiaomi Poco X7', 'Xiaomi'], ['Xiaomi Mi Band 9', 'Xiaomi'], ['Honor X9c', 'Honor'], ['ASUS ROG Strix G16', 'ASUS'],
     ['Asus Vivobook 15', 'ASUS'], ['Lenovo LOQ 15IRX10', 'Lenovo'], ['f&d W8 Portable Bluetooth Speaker', 'F&D'],
     ['T-Wolf X8 Wireless Gaming Mouse', 'T-Wolf'], ['New Original JBL Flip 7', 'JBL'], ['Pixel 9a', 'Google'], ['16GB RAM', '']
   ]) assert.equal(brandOf(name), brand, name);
@@ -209,9 +209,11 @@ test('a card\'s brand is read from its name, product lines included, and the hom
   const view = state => browseView({ state: { shelf: '', brand: '', shelfLimit: 40, ...state } }, data);
   const names = html => [...html.matchAll(/class="pc-name">([^<]+)</g)].map(found => found[1]);
 
-  /* The home page lists the brands; a category shows its brands as chips. */
-  assert.match(view({}), /Shop by brand[\s\S]*data-act="brand" data-id="JBL"/);
-  assert.match(view({ shelf: 'phones' }), /data-act="brand" data-id="Redmi" aria-pressed="false"/);
+  /* The home page lists each category's brands, and a chip opens that category with that brand. */
+  assert.match(view({}), /Shop by brand[\s\S]*data-act="shelf" data-id="phones" data-brand="Xiaomi"/);
+  assert.match(view({}), /data-act="shelf" data-id="laptops" data-brand="Lenovo"/);
+  assert.deepEqual(names(view({ shelf: 'phones', brand: 'Xiaomi' })), ['Redmi Note 14', 'Redmi 15']);
+  assert.match(view({ shelf: 'phones' }), /data-act="brand" data-id="Xiaomi" aria-pressed="false"/);
   /* A brand in a category narrows its cards; with no category, it shows every one of that brand's products. */
   assert.deepEqual(names(view({ shelf: 'phones', brand: 'Apple' })), ['iPhone 16', 'iPhone 17']);
   const apple = view({ brand: 'Apple' });

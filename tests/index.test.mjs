@@ -892,6 +892,26 @@ test('the Laptops shelf holds only laptops: ROG/TUF/Legion parts, monitors and l
   assert.equal(shelfOf('hp victus'), 'laptops');
 });
 
+test('the Phones shelf holds only phones: Redmi monitors, pens and brackets go elsewhere', async () => {
+  const { discoverCategories } = await import('../server/browse.mjs');
+  const twice = name => [{ shop: 'a.bd', name }, { shop: 'b.bd', name }];
+  const shelves = discoverCategories([
+    'Xiaomi Redmi G27Q 2026 27" 2K 200Hz Fast IPS Gaming Monitor',
+    'Xiaomi Redmi Smart Pen',
+    'Xiaomi Redmi G27Q 2026 Multifunction Bracket',
+    'Xiaomi Redmi Fast Charge Power Bank PB200LZM 20000mAh',
+    'Xiaomi Redmi Note 14 8GB/256GB',
+    'Xiaomi Poco X7 Pro 12GB/512GB'
+  ].flatMap(twice));
+  const shelfOf = start => shelves.find(shelf => shelf.products.some(product => product.toLowerCase().startsWith(start)))?.id;
+  assert.equal(shelfOf('redmi g27q 2026 2k'), 'screens');
+  assert.notEqual(shelfOf('redmi smart pen'), 'phones');
+  assert.notEqual(shelfOf('redmi g27q 2026 multifunction'), 'phones');
+  assert.equal(shelfOf('redmi note 14'), 'phones');
+  assert.equal(shelfOf('poco x7'), 'phones');
+  assert.notEqual(shelfOf('redmi fast charge'), 'phones');
+});
+
 test('crawlShop remembers unpriced pages so they do not starve priced pages, and keeps saved prices if robots.txt is unreachable', async () => {
   const { createRobots } = await import('../server/robots.mjs');
   const pages = {
