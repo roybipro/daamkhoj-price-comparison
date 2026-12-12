@@ -9,7 +9,7 @@ import { ago, safeHttpUrl } from '../core/live.js';
 import { inBasket, MAX_BASKET, basketItems } from '../core/basket.js';
 import { isSaved, type SavedItem } from '../core/saved.js';
 import { OUT_ICON, priceTag } from './fragments.js';
-import type { LiveGroup, LiveOffer, LiveResult, LiveState } from '../types.js';
+import type { LiveBudget, LiveGroup, LiveOffer, LiveResult, LiveState } from '../types.js';
 
 const clock = (iso: string): string => {
   const time = new Date(iso);
@@ -80,6 +80,16 @@ function liveGroup(group: LiveGroup, checkedAt: string, query: string, action = 
     </div>
     <div class="offers">${group.offers.map(offer => liveRow(offer, group, checkedAt)).join('')}</div>
   </section>`;
+}
+
+/** "Phones around ৳20,000", "Samsung under ৳30,000": what a search with a price in it shows. */
+export function budgetTitle(budget: LiveBudget): string {
+  const range = budget.how === 'under' && budget.max !== null ? `under ${money(budget.max)}`
+    : budget.how === 'over' || budget.max === null ? `over ${money(budget.min)}`
+      : budget.how === 'between' ? `${money(budget.min)} – ${money(budget.max)}`
+        : `around ${money(Math.round((budget.min + budget.max) / 2))}`;
+  const what = [budget.words, budget.words ? budget.kind?.toLowerCase() : budget.kind ?? 'Products'].filter(Boolean).join(' ');
+  return `${what.charAt(0).toUpperCase()}${what.slice(1)} ${range}`;
 }
 
 function leftOut(result: LiveResult): string {
@@ -427,6 +437,10 @@ export function liveView(live: LiveState, view: { product: string; limit: number
     ? '<div class="note" role="status">Checking more shops on the web. Their prices will be added here as they arrive.</div>'
     : live.note ? `<div class="note" role="status">${escapeHtml(live.note)}</div>` : ''}`;
 
+  if (!result.groups.length && result.budget) {
+    return `<div class="empty"><h3>No ${escapeHtml(budgetTitle(result.budget).replace(/^./, first => first.toLowerCase()))} in our price list</h3>
+      <p>Try a wider price, such as “under 25000” or “15000-25000”.</p></div>`;
+  }
   if (!result.groups.length && fromList && !live.note) {
     return `${corrected}<div class="empty"><h3>Nothing in our price list matches “${escapeHtml(result.query)}” yet</h3>
       <p>Search the web to look for it on other shops' sites. That takes a minute.</p>
@@ -441,8 +455,11 @@ export function liveView(live: LiveState, view: { product: string; limit: number
   const open = cards.find(card => card.key === view.product) ?? (cards.length === 1 ? cards[0] : undefined);
   if (open) return `${corrected}${status}${productDetail(result, open, cards.length > 1)}`;
 
-  return `<div class="lead"><h2>Results for “${escapeHtml(result.query)}”</h2>
-      <p>Prices read from each shop's own page. Open a product to compare its versions across shops.</p></div>
+  const budget = result.budget;
+  const heading = budget ? escapeHtml(budgetTitle(budget)) : `Results for “${escapeHtml(result.query)}”`;
+  const range = budget?.how === 'around' && budget.max !== null ? ` Showing prices from ${money(budget.min)} to ${money(budget.max)}.` : '';
+  return `<div class="lead"><h2>${heading}</h2>
+      <p>Prices read from each shop's own page.${range} Open a product to compare its versions across shops.</p></div>
     ${corrected}${status}
     ${summaryStrip(cards)}
     <div class="cards grid-cards results">${cards.slice(0, view.limit).map(resultCard).join('')}</div>

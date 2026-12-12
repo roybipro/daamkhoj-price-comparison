@@ -67,6 +67,7 @@ are told to skip them (`robots.txt`). Rate limits are per visitor, per minute, t
 | `correctedFrom` | Present when the query was read differently from what was typed: Bangla, spelling, joined/split words |
 | `completedFrom` | Present when a half-typed last word was completed (`partial=1`) |
 | `broadenedFrom` | Present when nothing matched exactly and this is the closest search, one word left out |
+| `budget` | Present when the search asked for a price ("phones 20000"): `{ min, max, how, kind, words }`; only products in that range are shown. `max` is `null` for "over …". `/api/search` answers these from the price list alone, with no paid web search |
 | `found` / `priced` | Listings matched / offers shown after cleaning and one-per-shop |
 | `groups[]` | One per version. `comparable: false` holds offers whose version is unclear; they are shown but not compared |
 | `groups[].lowest` | URL of the cheapest in-stock offer, only when there is a real choice; else `null` |

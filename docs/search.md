@@ -82,6 +82,23 @@ Measured at 109k prices: heap 101 MB → 16 MB, median search 12 ms → 8 ms, sa
   still finds something. "galaxy s24 ultra 1tb" shows Galaxy S24 Ultra and says so
   (`broadenedFrom`).
 
+### A price in the search
+
+`server/budget.mjs` reads a price out of the search, and only products in that range are shown
+(`budget` in the answer):
+
+- "phones 20000", "phone 12,000": about that price, 10% either way.
+- "samsung under 30k", "phone less than 15000 tk", "20000 taka er moddhe phone",
+  "২০ হাজার টাকার মধ্যে ফোন": up to it. "phones above 1 lakh": from it.
+  "laptop 50000-70000", "between 10k and 15k phone": that range.
+- "phones", "mobile", "laptop" and "tablet" name a kind of product whose listings don't say what
+  they are ("Galaxy A16"), so every listing in the range is sorted by the home page's shelf rules
+  (`categoryOf`). Other words are searched as usual and then kept to the range.
+- A bare number beside a name might be part of it ("power bank 20000" is 20000mAh, "rtx 4060",
+  "i5 12400"): it is a price only when the words as typed find nothing. Numbers under 1,000 are
+  never prices unless written as one ("৳500"); "4k" and "14900k" are not prices.
+- A product's typo check sees all its prices before the range is applied.
+
 ### While a word is being typed (`partial=1`)
 
 - Up to six **suggestions**: products holding every finished word and a word starting with the

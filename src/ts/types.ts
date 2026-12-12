@@ -173,6 +173,16 @@ export interface LiveGroup {
   lowest: string | null;
   offers: LiveOffer[];
 }
+export interface LiveBudget {
+  min: number;
+  /** Null for "over ৳…". */
+  max: number | null;
+  how: 'around' | 'under' | 'over' | 'between';
+  /** "Phones" when the search named a kind of product, else null. */
+  kind: string | null;
+  /** The rest of the search ("samsung"), maybe empty. */
+  words: string;
+}
 export interface LiveResult {
   query: string;
   /** 'index' when the answer came from the saved price list alone. */
@@ -183,6 +193,8 @@ export interface LiveResult {
   completedFrom?: string;
   /** What was searched, when nothing matched it and `query` is the closest broader search. */
   broadenedFrom?: string;
+  /** The price range a search asked for ("phones 20000"): only products in it are shown. */
+  budget?: LiveBudget;
   /** Real products whose names start the way the search does, while it is being typed. */
   suggestions?: LiveSuggestion[];
   /** How many shop pages a live re-check just read. */
