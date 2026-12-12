@@ -46,14 +46,22 @@ export function categoryOf(key, names, rules = CATEGORY_RULES) {
   return rules[first]?.id === 'more' ? fits(full) : first;
 }
 
+/* Things sold for a phone or a tablet, named after it. */
+const FOR_A_DEVICE = /\b(case|cases|cover|protector|tempered|glass|charger|cable|adapter|holder|stand|mount|sleeve|pouch|bag|stylus|pen|pencil|keyboard|writing|wrist|starter pack)\b/;
+/* Phone brands sell much else under their names: earphones, power banks, trimmers, cables. */
+const NOT_A_PHONE = /\b(monitor|tv|television|projector|buds\d*|freebuds|earbuds|earphones?|headphones?|headset|pods|neckbands?|bullets|sonic|speakers?|watch\d*|band|fit\d*|tablet|stylo|wifi|grip|remote|wallet|gopods|cooling|ftth|onu|book\d*|choice|router|modem|camera lens|webcam|web camera|power ?bank|powerbank|\d+ ?mah|converter|hub|umbrella|toothbrush|trimmer|shaver|dryer|scale|clock|clip|cooler|fans?|casing|tower|atx|screwdriver|smart ?tag|tracker|film|mixer|grinder|blender|tripod|selfie|lamp|bulb|backpack|mouse|keyboard|vacuum|kettle|gift)\b/;
+/* A listing that says it is a phone, or gives a phone's memory ("6/128GB", "8GB RAM"), is one
+   whatever else it lists ("5000mAh", "with free cover"). Names are written like keys here. */
+const SAYS_PHONE = /\b(smartphone|feature phone|mobile phone|\d{1,2} \d{2,4} ?gb|\d{1,2} ?gb ram|ram \d{1,2} ?gb)\b/;
+
 /* Checked in order: a charger for an iPhone is a charger, a Galaxy Watch is a watch. */
 export const CATEGORY_RULES = [
   { id: 'power', label: 'Chargers & power', test: /\b(charger|chargers|adapter|cable|power ?bank|magsafe|hub|dock|wireless charging)\b/ },
-  { id: 'audio', label: 'Earbuds & speakers', test: /\b(airpods|buds|earbuds|earphones?|headphones?|headset|speakers?|soundbar|neckband|tws|airdots|soundcore|marshall)\b/ },
+  { id: 'audio', label: 'Earbuds & speakers', test: /\b(airpods|buds\d*|freebuds|freeclip|earbuds|earphones?|headphones?|headset|speakers?|soundbar|neckband|tws|airdots|soundcore|marshall)\b/ },
   /* "Dual Band" is a Wi-Fi router, not a fitness band. */
-  { id: 'watches', label: 'Smartwatches', test: /\b(watch|(?<!\b(single|dual|tri|quad) )band)\b/ },
+  { id: 'watches', label: 'Smartwatches', test: /\b(watch\d*|(?<!\b(single|dual|tri|quad) )band)\b/ },
   /* A mouse pad or a laptop's cooling pad is not a tablet. */
-  { id: 'tablets', label: 'Tablets', test: /\b(ipad|tab|pad|tablet)\b/, unless: full => /\b(mouse ?pad|mouse|cooling pad|cooler|cooling|desk ?pad|gaming pad)\b/.test(full) },
+  { id: 'tablets', label: 'Tablets', test: /\b(ipad|tab|pad|tablet|megapad|xpad)\b/, unless: (full, short) => /\b(mouse ?pad|mouse|cooling pad|cooler|cooling|desk ?pad|gaming pad)\b/.test(full) || FOR_A_DEVICE.test(short) },
   /* ROG, TUF, Legion, Predator, Nitro and Omen also name motherboards, graphics cards, monitors,
      coolers and mice, and a "Laptop Cooler" or "Laptop RAM" is not a laptop: `unless` reads the
      listings' full names and sends those on to the shelves below. */
@@ -61,7 +69,8 @@ export const CATEGORY_RULES = [
   { id: 'gaming', label: 'Cameras & gaming', test: /\b(camera|cam|gimbal|insta360|gopro|osmo|drone|controller|gamepad|playstation|ps5|ps4|xbox|console|nintendo|switch 2)\b/ },
   { id: 'screens', label: 'Monitors & TVs', test: /\b(monitor|tv|television|projector)\b/ },
   { id: 'pc', label: 'PC & accessories', test: /\b(ssd|hdd|nvme|ram|ddr4|ddr5|motherboard|processor|ryzen|graphics|rtx|gtx|radeon|psu|power supply|casing|mid tower|full tower|chassis|cooler|cooling pad|keycaps?|keyboard|mouse|router|mesh|access point|(dual|tri) band|wi fi|ups|webcam|printer|scanner|pendrive|flash drive|memory card)\b/ },
-  { id: 'phones', label: 'Phones', test: /\b(iphone|galaxy|redmi|poco|pixel|oneplus|honor|vivo|oppo|realme|infinix|tecno|motorola|moto|nokia|nothing phone|xiaomi \d+|symphony|walton primo|meizu|zte|nubia|huawei|itel|lava|tcl|blackview|ulefone|doogee|oukitel|cmf phone)\b/ },
+  /* "Redmi", "Galaxy" and "Honor" also name monitors, earbuds and cases: those go on. */
+  { id: 'phones', label: 'Phones', unless: full => !SAYS_PHONE.test(full) && (NOT_A_PHONE.test(full) || FOR_A_DEVICE.test(full)), test: /\b(iphone|galaxy|redmi|poco|pixel|oneplus|honor|vivo|oppo|realme|infinix|tecno|motorola|moto|nokia|nothing phone|xiaomi \d+|symphony|walton primo|meizu|zte|nubia|huawei|itel|lava|tcl|blackview|ulefone|doogee|oukitel|cmf phone)\b/ },
   { id: 'more', label: 'More', test: /./ }
 ];
 

@@ -11,9 +11,10 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { DatabaseSync } from 'node:sqlite';
 import { fromBangla } from './bangla.mjs';
+import { readBudget } from './budget.mjs';
 import { decodeEntities } from './page-price.mjs';
 import { cleanQuery, dropSuspiciousPrices, groupOffers, mergeGroups, validQuery } from './live-search.mjs';
-import { buildBrowseSteps, discoverCategoriesSteps, displayName, productKey, runInSlices, runNow } from './browse.mjs';
+import { buildBrowseSteps, CATEGORY_RULES, categoryOf, discoverCategoriesSteps, displayName, productKey, runInSlices, runNow } from './browse.mjs';
 import { countSpellings, createSpeller, matchesQuery, mentionsInTokens, queryTokens, requiredWords, variantOf, wordSet } from './matching.mjs';
 import { cleanProductTitle, isPlausibleProductPage } from './page-price.mjs';
 
@@ -154,7 +155,8 @@ const SCHEMA = `
   CREATE TABLE product_words (word TEXT, pid INTEGER, PRIMARY KEY (word, pid)) WITHOUT ROWID;
   -- Built as rows arrive, never in one long step at the end: that froze the site for seconds.
   CREATE INDEX entries_by_url ON entries (url);
-  CREATE INDEX entries_by_key ON entries (pkey);`;
+  CREATE INDEX entries_by_key ON entries (pkey);
+  CREATE INDEX entries_by_price ON entries (price);`;
 
 const ANSWER_TTL_MS = 5 * 60 * 1000;
 /* About 60 × 150 KB at most, for the broadest answers. */
@@ -332,7 +334,7 @@ export function createPriceIndex(input, { now = Date.now, maxAgeMs = 7 * 24 * 60
   };
 
   /** Prices whose names hold every word of the query, freshest list only. */
-  function searchExactly(rawQuery) {
+  function searchExactly(rawQuery, range = null) {
     const query = validQuery(rawQuery);
     const matched = candidates(query, now() - maxAgeMs)
       .filter(row => matchesQuery(row.name, query))
@@ -349,7 +351,9 @@ export function createPriceIndex(input, { now = Date.now, maxAgeMs = 7 * 24 * 60
       variant: variantOf(entry.name, query)
     }));
     const { kept, dropped } = dropSuspiciousPrices(offers);
-    const shown = kept.sort((a, b) => a.price - b.price).slice(0, maxOffers);
+    /* A price search's range comes after the typo check, which needs all of a product's prices. */
+    const shown = kept.filter(offer => !range || (offer.price >= range.min && offer.price <= range.max))
+      .sort((a, b) => a.price - b.price).slice(0, maxOffers);
     const groups = groupOffers(shown);
     const listed = groups.flatMap(group => group.offers);
     const newest = listed.reduce((latest, offer) => (offer.checkedAt > latest ? offer.checkedAt : latest), '');
@@ -401,11 +405,11 @@ export function createPriceIndex(input, { now = Date.now, maxAgeMs = 7 * 24 * 60
   /* A search that finds nothing is tried again with words joined or split the way the list's
      names write them, then with its spelling corrected, and says so. A search that finds
      something is never "corrected", though compound variants ("powerbank" / "power bank") merge. */
-  function searchCorrecting(rawQuery) {
-    const answer = searchExactly(rawQuery);
+  function searchCorrecting(rawQuery, range = null) {
+    const answer = searchExactly(rawQuery, range);
     const respaced = respace(answer.query);
     if (respaced !== answer.query.toLowerCase()) {
-      const retried = searchExactly(respaced);
+      const retried = searchExactly(respaced, range);
       if (!answer.found && retried.found) return { ...retried, correctedFrom: answer.query };
       if (answer.found && retried.found) {
         const groups = mergeGroups(answer.groups, retried.groups);
@@ -416,7 +420,7 @@ export function createPriceIndex(input, { now = Date.now, maxAgeMs = 7 * 24 * 60
     if (answer.found) return answer;
     const corrected = speller(answer.query);
     if (corrected.toLowerCase() === answer.query.toLowerCase()) return answer;
-    const retried = searchExactly(corrected);
+    const retried = searchExactly(corrected, range);
     return retried.found ? { ...retried, correctedFrom: answer.query } : answer;
   }
 
@@ -450,6 +454,82 @@ export function createPriceIndex(input, { now = Date.now, maxAgeMs = 7 * 24 * 60
     const rest = all.filter(i => i > 0 && !sizes.includes(i));
     const best = (sizes.length && pickBest(sizes)) || (rest.length && pickBest(rest)) || (all.includes(0) && pickBest([0]));
     return best ? { ...best, broadenedFrom: answer.query } : answer;
+  }
+
+  /* A search with a price in it ("phones 20000", "samsung under 30k"): only products in that
+     range. A kind of product its names don't say ("phones") is read off the home page's shelf of
+     that kind, every product on it; other words are searched as usual, then kept to the range.
+     The answer keeps the search as typed and says the range, so the page can say so. */
+  /* Which shelf a product is on, by its key and a few of its names, remembered per key. */
+  const kinds = new Map();
+  const kindOf = (key, names) => {
+    if (!kinds.has(key)) kinds.set(key, CATEGORY_RULES[categoryOf(key, names)]?.id ?? null);
+    return kinds.get(key);
+  };
+
+  /* A search with a price in it ("phones 20000", "samsung under 30k"): only products in that
+     range. A kind of product its names don't say ("phones") is told by the home page's shelf
+     rules, over every listing in the range; other words are searched as usual. Each product's
+     typo check sees all its prices before the range is applied. The answer keeps the search as
+     typed and says the range, so the page can say so. */
+  function searchBudget(rawQuery, budget) {
+    const query = validQuery(rawQuery);
+    const range = { min: budget.min, max: Number.isFinite(budget.max) ? budget.max : Number.MAX_SAFE_INTEGER };
+    const fresh = now() - maxAgeMs;
+    let groups;
+    let found;
+    let dropped;
+    if (budget.words) {
+      const answer = searchCorrecting(budget.words, range);
+      const offers = answer.groups.flatMap(group => group.offers)
+        .filter(offer => !budget.kind || kindOf(offer.product ?? productKey(offer.title), [offer.title]) === budget.kind);
+      found = offers.length;
+      dropped = answer.skipped?.noPrice ?? 0;
+      groups = groupOffers(offers.map(offer => ({ ...offer, variant: variantOf(offer.title, budget.words) })));
+    } else {
+      const names = new Map();
+      for (const row of statement('SELECT pkey, name FROM entries WHERE price >= ? AND price <= ? AND checked_ms >= ?').all(range.min, range.max, fresh)) {
+        if (row.pkey.length < 3) continue;
+        const list = names.get(row.pkey) ?? [];
+        if (list.length < 3) list.push(row.name);
+        names.set(row.pkey, list);
+      }
+      const bucket = statement('SELECT * FROM entries WHERE pkey = ? AND checked_ms >= ? ORDER BY id');
+      /* The shelf's own words first: most of the list can't be on it, and the full rules are slower. */
+      const rule = CATEGORY_RULES.find(one => one.id === budget.kind);
+      const offers = [];
+      for (const [key, some] of names) {
+        if (!rule.test.test(key) && !rule.test.test(some.join(' ').toLowerCase())) continue;
+        if (kindOf(key, some) !== budget.kind) continue;
+        for (const entry of bucket.all(key, fresh).map(rowToEntry)) {
+          offers.push({
+            shop: entry.shop, url: entry.url, title: entry.name, price: entry.price, inStock: entry.inStock,
+            checkedAt: entry.checkedAt, image: entry.image, product: key, variant: variantOf(entry.name, key)
+          });
+        }
+      }
+      const checked = dropSuspiciousPrices(offers);
+      const fits = checked.kept.filter(offer => offer.price >= range.min && offer.price <= range.max);
+      found = fits.length;
+      dropped = checked.dropped;
+      groups = groupOffers(fits.sort((a, b) => a.price - b.price).slice(0, maxOffers));
+    }
+    const listed = groups.flatMap(group => group.offers);
+    const newest = listed.reduce((latest, offer) => (offer.checkedAt > latest ? offer.checkedAt : latest), '');
+    return {
+      query,
+      source: 'index',
+      checkedAt: newest || new Date(now()).toISOString(),
+      cached: true,
+      found,
+      priced: listed.length,
+      skipped: { notShop: 0, blocked: 0, noPrice: dropped, otherProduct: 0, failed: 0 },
+      budget: {
+        min: range.min, max: Number.isFinite(budget.max) ? budget.max : null, how: budget.how,
+        kind: budget.kindLabel, words: budget.words
+      },
+      groups
+    };
   }
 
   /** The commonest word that starts with `start` (itself included) among the listings holding
@@ -591,8 +671,15 @@ export function createPriceIndex(input, { now = Date.now, maxAgeMs = 7 * 24 * 60
       }
       const query = fromBangla(typed, { partial });
       ready();
-      const found = partial ? searchAsTyped(query, closest) : closest ? searchClosest(query) : searchCorrecting(query);
-      const answer = query === typed ? found : { ...found, correctedFrom: typed };
+      /* A price that might be part of a name ("power bank 20000" is 20000mAh) only counts when
+         the words as typed find nothing. */
+      const budget = readBudget(query);
+      let answer;
+      if (budget && (budget.sure || !searchCorrecting(query).found)) answer = searchBudget(typed, budget);
+      else {
+        const found = partial ? searchAsTyped(query, closest) : closest ? searchClosest(query) : searchCorrecting(query);
+        answer = query === typed ? found : { ...found, correctedFrom: typed };
+      }
       answers.delete(key);
       if (answers.size >= MAX_ANSWERS) answers.delete(answers.keys().next().value);
       answers.set(key, { at: now(), answer, urls: new Set(answer.groups.flatMap(group => group.offers.map(offer => offer.url))) });

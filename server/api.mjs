@@ -278,11 +278,14 @@ export function createApi({
     }
     try {
       const query = url.searchParams.get('q');
-      const web = await liveSearch.run(query);
       /* The price list is extra here: if it breaks, the web search still answers. */
       const listed = searchIndex
         ? await searchIndex(query).catch(error => { log(`price list search failed: ${error.message}`); return null; })
         : null;
+      /* "phones 20000" is answered by the price list alone: a web search can't keep to a price,
+         and every one is paid. */
+      if (listed?.budget) return send(res, 200, await withHistory(listed));
+      const web = await liveSearch.run(query);
       return send(res, 200, listed ? combine(web, listed) : web);
     } catch (error) {
       return failed(res, error, 'live search');
