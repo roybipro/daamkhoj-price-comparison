@@ -216,41 +216,96 @@ function summaryStrip(cards: ResultCard[]): string {
 const dayLabel = (day: string): string =>
   new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 
-const CHART = { width: 640, height: 140, left: 6, right: 6, top: 12, bottom: 22 };
+/* "৳134k" for the price axis; small prices stay whole. */
+const shortMoney = (amount: number): string =>
+  amount >= 10_000 ? `৳${Number((amount / 1000).toFixed(1)).toLocaleString('en-US')}k` : money(amount);
 
-/* A step line of the day's lowest price: a price holds until the day it changes. Days when
-   every shop was out of stock leave a gap. */
+/* Round steps for the price axis: 1, 2, 2.5 or 5 times a power of ten. */
+function niceStep(rough: number): number {
+  const power = 10 ** Math.floor(Math.log10(rough));
+  const unit = rough / power;
+  return (unit <= 1 ? 1 : unit <= 2 ? 2 : unit <= 2.5 ? 2.5 : unit <= 5 ? 5 : 10) * power;
+}
+
+const pct = (value: number): string => `${value.toFixed(2)}%`;
+
+/* A step line of the day's lowest price over a soft fill: a price holds until the day it changes.
+   Days when every shop was out of stock leave a gap. The SVG stretches to the box, so its strokes
+   don't scale; the dots and labels are HTML placed in percent, so they stay round. Each day's
+   reading rides along in data-pts for the hover read-out (ui/chart.ts). */
 function historyLine(days: PriceHistory['days']): string {
   const prices = days.map(([, price]) => price).filter((price): price is number => price !== null);
   const low = Math.min(...prices);
   const high = Math.max(...prices);
-  const pad = (high - low) * 0.12 || Math.max(low * 0.05, 1);
-  const bottom = low - pad;
-  const span = high + pad - bottom;
-  const plotW = CHART.width - CHART.left - CHART.right;
-  const plotH = CHART.height - CHART.top - CHART.bottom;
-  const x = (index: number): number => CHART.left + (plotW * index) / Math.max(days.length - 1, 1);
-  const y = (price: number): number => CHART.top + plotH * (1 - (price - bottom) / span);
-  let path = '';
+  const step = niceStep(high > low ? (high - low) / 3 : Math.max(low * 0.02, 1));
+  /* Headroom above the highest price, and more below the lowest for its label. */
+  const bottom = low - step * 0.6;
+  const top = high + step * 0.35;
+  const span = top - bottom;
+  const x = (index: number): number => (100 * index) / Math.max(days.length - 1, 1);
+  const y = (price: number): number => 100 * (1 - (price - bottom) / span);
+
+  let line = '';
+  let area = '';
+  let segmentStart = 0;
   let previous: number | null = null;
   days.forEach(([, price], index) => {
-    if (price === null) { previous = null; return; }
-    path += previous === null
-      ? `M${x(index).toFixed(1)} ${y(price).toFixed(1)}`
-      : `H${x(index).toFixed(1)}V${y(price).toFixed(1)}`;
+    if (price === null) {
+      if (previous !== null) area += `V100H${x(segmentStart).toFixed(2)}Z`;
+      previous = null;
+      return;
+    }
+    if (previous === null) {
+      segmentStart = index;
+      line += `M${x(index).toFixed(2)} ${y(price).toFixed(2)}`;
+      area += `M${x(index).toFixed(2)} ${y(price).toFixed(2)}`;
+    } else {
+      const move = `H${x(index).toFixed(2)}V${y(price).toFixed(2)}`;
+      line += move;
+      area += move;
+    }
     previous = price;
   });
+  if (previous !== null) area += `V100H${x(segmentStart).toFixed(2)}Z`;
+
+  const ticks: number[] = [];
+  for (let value = Math.ceil(bottom / step) * step; value < top; value += step) ticks.push(value);
+  const grid = ticks.map(value => `<line x1="0" x2="100" y1="${y(value).toFixed(2)}" y2="${y(value).toFixed(2)}"/>`).join('');
+  const yLabels = ticks.map(value => `<span style="top:${pct(y(value))}">${escapeHtml(shortMoney(value))}</span>`).join('');
+
+  /* About five dates along the bottom, the first and last pinned to the edges. */
+  const count = Math.min(5, days.length);
+  const dateIndexes = [...new Set(Array.from({ length: count }, (_, i) => Math.round((i * (days.length - 1)) / Math.max(count - 1, 1))))];
+  const dates = dateIndexes
+    .map(index => `<span style="left:${pct(x(index))}">${escapeHtml(dayLabel(days[index][0]))}</span>`)
+    .join('');
+
   let lastIndex = days.length - 1;
   while (lastIndex > 0 && days[lastIndex][1] === null) lastIndex--;
   const last = days[lastIndex][1] as number;
   const lowIndex = days.findIndex(([, price]) => price === low);
-  return `<svg class="ph-chart" viewBox="0 0 ${CHART.width} ${CHART.height}" preserveAspectRatio="none" aria-hidden="true">
-      <line class="ph-base" x1="${CHART.left}" x2="${CHART.width - CHART.right}" y1="${y(low).toFixed(1)}" y2="${y(low).toFixed(1)}"/>
-      <path class="ph-line" d="${path}" vector-effect="non-scaling-stroke"/>
-      ${high > low ? `<circle class="ph-low" cx="${x(lowIndex).toFixed(1)}" cy="${y(low).toFixed(1)}" r="3.5" vector-effect="non-scaling-stroke"/>` : ''}
-      <circle class="ph-now" cx="${x(lastIndex).toFixed(1)}" cy="${y(last).toFixed(1)}" r="4" vector-effect="non-scaling-stroke"/>
-    </svg>
-    <div class="ph-axis"><span>${escapeHtml(dayLabel(days[0][0]))}</span><span>${escapeHtml(dayLabel(days[days.length - 1][0]))}</span></div>`;
+  const lowMark = high > low && last > low
+    ? `<span class="ph-dot low" style="left:${pct(x(lowIndex))};top:${pct(y(low))}"><span class="ph-flag${x(lowIndex) > 80 ? ' end' : x(lowIndex) < 20 ? ' start' : ''}">Lowest ${escapeHtml(money(low))}</span></span>`
+    : '';
+  const points = days.map(([day, price], index) => [dayLabel(day), price === null ? null : money(price), +x(index).toFixed(2), price === null ? null : +y(price).toFixed(2)]);
+
+  return `<div class="ph-chart">
+      <div class="ph-plot" data-pts="${escapeHtml(JSON.stringify(points))}">
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          <defs><linearGradient id="ph-fill" x1="0" x2="0" y1="0" y2="1">
+            <stop offset="0" style="stop-color:var(--brand);stop-opacity:.22"/><stop offset="1" style="stop-color:var(--brand);stop-opacity:0"/>
+          </linearGradient></defs>
+          <g class="ph-grid">${grid}</g>
+          <path class="ph-area" d="${area}"/>
+          <path class="ph-line" d="${line}" vector-effect="non-scaling-stroke"/>
+        </svg>
+        ${lowMark}
+        <span class="ph-dot now" style="left:${pct(x(lastIndex))};top:${pct(y(last))}"></span>
+        <div class="ph-cursor" hidden><span class="ph-cursor-dot"></span><div class="ph-tip"><b class="num"></b><span></span></div></div>
+      </div>
+      <div class="ph-y" aria-hidden="true">${yLabels}</div>
+      <div class="ph-x" aria-hidden="true">${dates}</div>
+    </div>`;
 }
 
 /** Whether now is a good time to buy, from real prices only: today's lowest against the lowest
@@ -280,6 +335,7 @@ function historyPanel(history: PriceHistory, card: ResultCard): string {
       <div class="ph-head"><h3>Price history</h3><p class="ph-verdict">${verdict}</p></div>
       ${historyLine(days)}
       <dl class="ph-stats">
+        <div><dt>Now</dt><dd class="num">${card.outOfStock ? 'Out of stock' : money(now)}</dd></div>
         <div><dt>Lowest</dt><dd class="num">${money(low)}</dd></div>
         <div><dt>Highest</dt><dd class="num">${money(Math.max(highest.price, now))}</dd></div>
         <div><dt>Tracked since</dt><dd>${escapeHtml(from)}</dd></div>
