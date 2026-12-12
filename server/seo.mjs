@@ -62,17 +62,36 @@ export async function pageMeta(url, { base, search, counts }) {
       title: `${SITE_NAME} — compare prices across Bangladesh's online shops | দামখোঁজ`,
       description: `Find the lowest price for phones, laptops, gadgets and more. DaamKhoj lines up prices from ${counts?.shops ? `${counts.shops} Bangladeshi online shops` : "Bangladesh's online shops"}, read from each shop's own website.`,
       canonical: `${base}/`,
+      /* The site and who runs it, so search engines can tell this DaamKhoj (a price comparison
+         site) apart from anything else with a similar name. */
       jsonLd: {
         '@context': 'https://schema.org',
-        '@type': 'WebSite',
-        name: SITE_NAME,
-        alternateName: 'দামখোঁজ',
-        url: `${base}/`,
-        potentialAction: {
-          '@type': 'SearchAction',
-          target: { '@type': 'EntryPoint', urlTemplate: `${base}/?q={search_term_string}` },
-          'query-input': 'required name=search_term_string'
-        }
+        '@graph': [
+          {
+            '@type': 'WebSite',
+            '@id': `${base}/#website`,
+            name: SITE_NAME,
+            alternateName: ['দামখোঁজ', 'DaamKhoj price comparison'],
+            url: `${base}/`,
+            inLanguage: ['en', 'bn'],
+            publisher: { '@id': `${base}/#organization` },
+            potentialAction: {
+              '@type': 'SearchAction',
+              target: { '@type': 'EntryPoint', urlTemplate: `${base}/?q={search_term_string}` },
+              'query-input': 'required name=search_term_string'
+            }
+          },
+          {
+            '@type': 'Organization',
+            '@id': `${base}/#organization`,
+            name: SITE_NAME,
+            alternateName: 'দামখোঁজ',
+            url: `${base}/`,
+            logo: { '@type': 'ImageObject', url: `${base}/assets/logo-512.png`, width: 512, height: 512 },
+            description: "DaamKhoj compares prices across Bangladesh's online shops: phones, laptops, PC parts and gadgets, each price read from the shop's own website.",
+            areaServed: { '@type': 'Country', name: 'Bangladesh' }
+          }
+        ]
       }
     };
   }
