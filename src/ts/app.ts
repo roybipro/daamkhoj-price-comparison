@@ -13,6 +13,7 @@ import { decodeState, encodeState } from './core/urlstate.js';
 import { toggleTheme } from './core/theme.js';
 import type { Group, LiveState, Offer, RenderContext, SortKey, State, ViewName } from './types.js';
 import { basketView, markShareCopied } from './ui/basket.js';
+import { watchChartHover } from './ui/chart.js';
 import { howView, resultsView, storesView, suggestionsView, toolbarView, trayView } from './ui/views.js';
 
 const catalog = buildCatalog();
@@ -573,6 +574,8 @@ const actions: Record<string, (trigger: HTMLElement) => void> = {
   clearQuery: () => { state.q = ''; dom.input.value = ''; clearLive(); render(); dom.input.focus(); },
   retry: () => loadBrowse(true)
 };
+
+watchChartHover();
 
 dom.input.addEventListener('input', event => onQueryChange((event.target as HTMLInputElement).value));
 dom.input.addEventListener('focus', render);
