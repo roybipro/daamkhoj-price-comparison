@@ -3,7 +3,7 @@
 Price comparison for Bangladeshi online shops. Search a product in English or Bangla and see
 every shop's price side by side, cheapest first, with each price read from the shop's own page.
 
-**Live:** <https://daamkhoj.onrender.com>
+**Live:** <https://damkhoj.tech>
 
 - **37 shops, about 147,000 prices**, crawled twice a day from the shops' sitemaps.
 - **Instant search**: results follow your typing, in milliseconds, with suggestions, spelling
@@ -20,7 +20,7 @@ every shop's price side by side, cheapest first, with each price read from the s
 - **Build me a PC**: a budget and a use (gaming, editing, office) give a PC of in-stock parts
   that fit together (socket, memory, power), chosen by rules from real prices.
 - **Web search** on Enter finds shops the crawl doesn't cover.
-- **For AI agents**: an MCP server at `https://daamkhoj.onrender.com/mcp` lets Claude, ChatGPT,
+- **For AI agents**: an MCP server at `https://damkhoj.tech/mcp` lets Claude, ChatGPT,
   Cursor and other agents ask which shop is cheapest ([docs/mcp.md](docs/mcp.md)).
 
 ## Quick start

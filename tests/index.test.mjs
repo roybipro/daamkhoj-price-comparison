@@ -998,6 +998,16 @@ test('search engines get robots.txt, one sitemap address per product, and a head
   assert.ok(filled.includes('content="a &quot;b&quot;"'));
   assert.ok(!filled.includes('"name":"</script>"'));
   assert.ok(filled.includes('<link rel="canonical" href="https://example.test/">'));
+
+  /* Product pages share the product's photo; other pages keep the site's card. */
+  const card = '<head><meta property="og:image" content="https://site/card.png">\n<meta property="og:image:width" content="1200">\n<meta property="og:image:height" content="630">\n<meta property="og:image:alt" content="DaamKhoj">\n</head>';
+  const withPhoto = await pageMeta(new URL('https://x/?q=lg+monitor'), { base, search: async query => ({ query, groups: [{ offers: offers.map(offer => ({ ...offer, image: 'https://cdn.test/lg.jpg' })) }] }) });
+  assert.equal(withPhoto.image, 'https://cdn.test/lg.jpg');
+  const shared = withMeta(card, { ...withPhoto, title: 't', description: 'd' });
+  assert.ok(shared.includes('<meta property="og:image" content="https://cdn.test/lg.jpg">'));
+  assert.ok(!shared.includes('og:image:width'));
+  assert.ok(shared.includes('<meta property="og:image:alt" content="t">'));
+  assert.ok(withMeta(card, { title: 't', description: 'd', canonical: `${base}/` }).includes('content="https://site/card.png"'));
 });
 
 test('the shipped page is open to search engines and shows no sample trust scores', async () => {

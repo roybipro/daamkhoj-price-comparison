@@ -3,7 +3,7 @@
 DaamKhoj's price list is also a [Model Context Protocol](https://modelcontextprotocol.io) server,
 so an AI agent can tell someone which Bangladeshi shop sells a product for less.
 
-**Address:** `https://daamkhoj.onrender.com/mcp`. No key, nothing to install.
+**Address:** `https://damkhoj.tech/mcp`. No key, nothing to install.
 
 It answers from the same price list as the site (`server/mcp.mjs`), over Streamable HTTP
 without sessions: each `POST` carries a JSON-RPC message and gets plain JSON back. A `GET`
@@ -30,11 +30,11 @@ Cheapest available: ৳1,37,999 at istockbd.com — https://istockbd.com/product
 
 | Client | How |
 |---|---|
-| Claude Code | `claude mcp add --transport http daamkhoj https://daamkhoj.onrender.com/mcp` |
+| Claude Code | `claude mcp add --transport http daamkhoj https://damkhoj.tech/mcp` |
 | Claude (web, desktop) | Settings → Connectors → Add custom connector → paste the address |
 | ChatGPT | Settings → Apps & Connectors → Create (developer mode) → paste the address |
-| Cursor, VS Code, others | Add `{ "mcpServers": { "daamkhoj": { "url": "https://daamkhoj.onrender.com/mcp" } } }` to the MCP settings |
-| Clients that only start local programs | `npx -y mcp-remote https://daamkhoj.onrender.com/mcp` as the command |
+| Cursor, VS Code, others | Add `{ "mcpServers": { "daamkhoj": { "url": "https://damkhoj.tech/mcp" } } }` to the MCP settings |
+| Clients that only start local programs | `npx -y mcp-remote https://damkhoj.tech/mcp` as the command |
 
 ## Limits
 
