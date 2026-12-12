@@ -2,6 +2,7 @@
    products by category, then the shops the prices come from. Every card, name and photo comes
    from shops' pages, so all of it goes through escapeHtml or safeHttpUrl. */
 
+import { brandCounts, brandOf } from '../core/brand.js';
 import { escapeHtml, money, pluralCount } from '../core/format.js';
 import { shopLogo } from '../core/links.js';
 import { safeHttpUrl } from '../core/live.js';
@@ -217,6 +218,38 @@ function shelfRow(shelf: BrowseShelf): string {
   </section>`;
 }
 
+/* How many brand chips show before the rest fold under "more brands". */
+const BRAND_ROW = 16;
+
+/** A row of brand chips for these cards, most products first; the chosen brand is always shown. */
+function brandChips(cards: BrowseCard[], chosen: string, label: string): string {
+  const brands = brandCounts(cards.map(item => item.name));
+  if (brands.length < 2 && !chosen) return '';
+  const chip = ({ brand, count }: { brand: string; count: number }): string =>
+    `<button class="brand-chip" data-act="brand" data-id="${escapeHtml(brand)}" aria-pressed="${brand === chosen}">${escapeHtml(brand)}<span class="n num">${count}</span></button>`;
+  const at = brands.findIndex(item => item.brand === chosen);
+  const top = brands.slice(0, BRAND_ROW);
+  /* A chosen brand from further down the list moves up into the row, so it stays in sight. */
+  if (at >= BRAND_ROW) top.unshift(brands[at]);
+  const rest = brands.slice(BRAND_ROW).filter(item => item.brand !== chosen)
+    .sort((a, b) => a.brand.localeCompare(b.brand));
+  return `<div class="brand-bar" role="group" aria-label="${escapeHtml(label)}">
+    <button class="brand-chip" data-act="brand" data-id="" aria-pressed="${!chosen}">All brands</button>
+    ${top.map(chip).join('')}
+    ${rest.length ? `<details class="brand-more"><summary>${rest.length} more brands</summary><div class="brand-rest">${rest.map(chip).join('')}</div></details>` : ''}
+  </div>`;
+}
+
+/* The home page's brands: the most widely stocked, each opening all of that brand's products. */
+function brandSection(cards: BrowseCard[]): string {
+  const brands = brandCounts(cards.map(item => item.name), 3).slice(0, 24);
+  if (brands.length < 2) return '';
+  return `<section class="shelf brand-section" aria-labelledby="brand-h"><div class="shelf-head"><div><h2 id="brand-h">Shop by brand</h2>
+    <span class="shelf-sub">Every product of one brand, across all categories</span></div></div>
+    <div class="brand-bar wrap">${brands.map(({ brand, count }) =>
+      `<button class="brand-chip" data-act="brand" data-id="${escapeHtml(brand)}">${escapeHtml(brand)}<span class="n num">${count}</span></button>`).join('')}</div></section>`;
+}
+
 /** The Shops tab: the shops whose prices are in the list, and how many each has. */
 export function shopsView(data: BrowseData): string {
   return `<div class="lead"><h2>The ${data.shops.length} shops we read prices from</h2>
@@ -239,30 +272,38 @@ function shopStrip(data: BrowseData): string {
 }
 
 export function browseView(ctx: RenderContext, data: BrowseData): string {
-  const { shelf } = ctx.state;
+  const { shelf, brand } = ctx.state;
   const { popular, trending, ordered } = buildFeaturedShelves(data.shelves);
   const featured = [popular, trending].filter(item => item.cards.length > 0);
   const allShelves = [...featured, ...ordered];
-  const chosen = allShelves.find(item => item.id === shelf);
-  const total = data.shelves.reduce((sum, item) => sum + item.cards.length, 0);
+  /* Every product once, for "All" with a brand chosen: the category shelves never share a card. */
+  const everything: BrowseShelf = { id: '', label: 'All products', cards: ordered.flatMap(item => item.cards) };
+  const chosen = allShelves.find(item => item.id === shelf) ?? (brand ? everything : undefined);
+  const ofBrand = (cards: BrowseCard[]): BrowseCard[] => (brand ? cards.filter(item => brandOf(item.name) === brand) : cards);
+  const total = everything.cards.length;
+  /* With a brand chosen, the tabs count that brand's products, and categories without any go. */
   const tabs = [
-    { id: '', label: 'All', count: total },
-    ...allShelves.map(item => ({ id: item.id, label: item.label, count: item.cards.length }))
-  ];
+    { id: '', label: 'All', count: ofBrand(everything.cards).length },
+    ...allShelves.map(item => ({ id: item.id, label: item.label, count: ofBrand(item.cards).length }))
+  ].filter(tab => !brand || tab.count > 0 || tab.id === chosen?.id);
+  const shown = chosen ? ofBrand(chosen.cards) : [];
+  const heading = chosen ? (brand ? (chosen.id ? `${brand} · ${chosen.label}` : `All ${brand} products`) : chosen.label) : '';
 
-  /* The home page opens with the promises and a card per category; once one is open, a row of
-     tabs switches between them. */
+  /* The home page opens with the promises, a card per category and the brands; once one is open,
+     a row of category tabs and a row of brand chips narrow the cards. */
   return `${chosen ? `<div class="cat-tabs" role="tablist" aria-label="Categories">${tabs.map(tab =>
       `<button role="tab" class="cat-tab" data-act="shelf" data-id="${escapeHtml(tab.id)}" aria-selected="${tab.id === chosen.id}">
-        ${icon(tab.id || 'all', 22)}<span>${escapeHtml(tab.label)}</span><span class="n num">${tab.count}</span></button>`).join('')}</div>`
-      : `${savedShelf()}${benefits(data)}${categoryTiles(ordered)}`}
+        ${icon(tab.id || 'all', 22)}<span>${escapeHtml(tab.label)}</span><span class="n num">${tab.count}</span></button>`).join('')}</div>
+      ${brandChips(chosen.cards, brand, `Brands in ${chosen.label}`)}`
+      : `${savedShelf()}${benefits(data)}${categoryTiles(ordered)}${brandSection(everything.cards)}`}
 
     ${chosen
-      ? `<section class="shelf"><div class="shelf-head"><h2>${escapeHtml(chosen.label)}</h2>
-          <button class="link" data-act="shelf" data-id="">All categories</button></div>
-          <div class="cards grid-cards">${chosen.cards.slice(0, ctx.state.shelfLimit).map(item => card(item, chosen.id)).join('')}</div>
-          ${chosen.cards.length > ctx.state.shelfLimit
-            ? `<button class="more more-all" data-act="moreCards">Show more (${chosen.cards.length - ctx.state.shelfLimit} left)</button>` : ''}</section>`
+      ? `<section class="shelf"><div class="shelf-head"><h2>${escapeHtml(heading)}</h2>
+          <button class="link" data-act="shelf" data-id="" data-brand="">All categories</button></div>
+          ${shown.length ? '' : `<p class="empty-brand">No ${escapeHtml(brand)} products here yet. <button class="link" data-act="brand" data-id="">Show all brands</button></p>`}
+          <div class="cards grid-cards">${shown.slice(0, ctx.state.shelfLimit).map(item => card(item, chosen.id)).join('')}</div>
+          ${shown.length > ctx.state.shelfLimit
+            ? `<button class="more more-all" data-act="moreCards">Show more (${shown.length - ctx.state.shelfLimit} left)</button>` : ''}</section>`
       : allShelves.map(shelfRow).join('')}
 
     ${shopStrip(data)}

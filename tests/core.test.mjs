@@ -15,6 +15,8 @@ import { scoreTrust, UNDER_MARKET_RULE } from '../dist/js/core/trust.js';
 import { STORES } from '../dist/js/data/stores.js';
 import { TRUST_WEIGHTS } from '../dist/js/data/meta.js';
 import { offerRow } from '../dist/js/ui/fragments.js';
+import { brandCounts, brandOf } from '../dist/js/core/brand.js';
+import { browseView } from '../dist/js/ui/browse.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const catalog = buildCatalog();
@@ -182,4 +184,40 @@ test('a build survives a shared link, and a damaged link is ignored', async () =
   /* A hand-made link with more than a build holds is cut to fifteen. */
   const many = Array.from({ length: 40 }, (_, i) => [`p${i}`, `q${i}`, '']);
   assert.equal(decodeBuild(Buffer.from(JSON.stringify(many)).toString('base64url')).length, 15);
+});
+
+test('a card\'s brand is read from its name, product lines included, and the home page filters by it', () => {
+  for (const [name, brand] of [
+    ['iPhone 17 Pro Max', 'Apple'], ['MacBook Air M4', 'Apple'], ['Galaxy S24 Ultra', 'Samsung'],
+    ['Samsung Galaxy A16', 'Samsung'], ['Redmi Note 14', 'Redmi'], ['Xiaomi Redmi Note 14 Pro', 'Redmi'],
+    ['Xiaomi Poco X7', 'Poco'], ['Xiaomi Mi Band 9', 'Xiaomi'], ['Honor X9c', 'Honor'], ['ASUS ROG Strix G16', 'ASUS'],
+    ['Asus Vivobook 15', 'ASUS'], ['Lenovo LOQ 15IRX10', 'Lenovo'], ['f&d W8 Portable Bluetooth Speaker', 'F&D'],
+    ['T-Wolf X8 Wireless Gaming Mouse', 'T-Wolf'], ['New Original JBL Flip 7', 'JBL'], ['Pixel 9a', 'Google'], ['16GB RAM', '']
+  ]) assert.equal(brandOf(name), brand, name);
+  assert.deepEqual(brandCounts(['iPhone 16', 'iPhone 17', 'Galaxy A16', 'Galaxy S24', 'Galaxy S25', 'Honor X9c']),
+    [{ brand: 'Samsung', count: 3 }, { brand: 'Apple', count: 2 }]);
+
+  const card = name => ({ name, from: 1000, shop: 'a.bd', shops: 2, versions: 1, checkedAt: '2026-12-12T00:00:00Z' });
+  const data = {
+    shelves: [
+      { id: 'phones', label: 'Phones', cards: ['iPhone 16', 'iPhone 17', 'Galaxy A16', 'Galaxy S24', 'Redmi Note 14', 'Redmi 15'].map(card) },
+      { id: 'laptops', label: 'Laptops', cards: ['MacBook Air M4', 'MacBook Pro M5', 'Lenovo LOQ 15', 'Lenovo IdeaPad 3'].map(card) },
+      { id: 'audio', label: 'Earbuds & speakers', cards: ['JBL Flip 7', 'JBL Go 4', 'JBL Charge 6'].map(card) }
+    ],
+    shops: [{ shop: 'a.bd', prices: 10 }], prices: 10
+  };
+  const view = state => browseView({ state: { shelf: '', brand: '', shelfLimit: 40, ...state } }, data);
+  const names = html => [...html.matchAll(/class="pc-name">([^<]+)</g)].map(found => found[1]);
+
+  /* The home page lists the brands; a category shows its brands as chips. */
+  assert.match(view({}), /Shop by brand[\s\S]*data-act="brand" data-id="JBL"/);
+  assert.match(view({ shelf: 'phones' }), /data-act="brand" data-id="Redmi" aria-pressed="false"/);
+  /* A brand in a category narrows its cards; with no category, it shows every one of that brand's products. */
+  assert.deepEqual(names(view({ shelf: 'phones', brand: 'Apple' })), ['iPhone 16', 'iPhone 17']);
+  const apple = view({ brand: 'Apple' });
+  assert.match(apple, /All Apple products/);
+  assert.deepEqual(names(apple).sort(), ['MacBook Air M4', 'MacBook Pro M5', 'iPhone 16', 'iPhone 17']);
+  /* Categories without the brand drop out of the tabs. */
+  assert.doesNotMatch(apple, /data-act="shelf" data-id="audio"/);
+  assert.match(apple, /data-act="shelf" data-id="laptops"/);
 });
