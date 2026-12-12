@@ -242,6 +242,8 @@ export interface State {
   browse: BrowseState;
   /** The home page's chosen category, or '' for all of them. */
   shelf: string;
+  /** The brand the home page's cards are narrowed to, or '' for every brand. */
+  brand: string;
   /** How many of the chosen category's cards are shown; "Show more" adds a page. */
   shelfLimit: number;
   /** The search result opened from its card, or '' for the grid of all results. */

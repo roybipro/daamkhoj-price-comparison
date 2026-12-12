@@ -54,6 +54,7 @@ const state: State = {
   live: { status: 'idle' },
   browse: { status: 'loading' },
   shelf: '',
+  brand: '',
   shelfLimit: 40,
   product: '',
   resultLimit: 40,
@@ -150,18 +151,18 @@ function renderSuggestions(ctx: RenderContext): void {
    to type into an empty box) is its own history entry, so the back button undoes it instead of
    leaving the site. The keypresses after the first replace the entry rather than piling up.
    The open product and category aren't in the address, so they ride in the entry's state. */
-interface HistoryEntry { product: string; shelf: string }
+interface HistoryEntry { product: string; shelf: string; brand: string }
 let stepTaken = false;
 const takeStep = (): void => { stepTaken = true; };
 function syncUrl(): void {
   const query = encodeState(state);
   const next = query ? `${window.location.pathname}?${query}` : window.location.pathname;
-  const entry: HistoryEntry = { product: state.product, shelf: state.shelf };
+  const entry: HistoryEntry = { product: state.product, shelf: state.shelf, brand: state.brand };
   const kept = (window.history.state ?? {}) as Partial<HistoryEntry>;
   const here = `${window.location.pathname}${window.location.search}`;
   const step = stepTaken;
   stepTaken = false;
-  if (here === next && kept.product === entry.product && kept.shelf === entry.shelf) return;
+  if (here === next && kept.product === entry.product && kept.shelf === entry.shelf && kept.brand === entry.brand) return;
   const startedTyping = !new URLSearchParams(window.location.search).has('q') && Boolean(state.q);
   if (step || (startedTyping && here !== next)) {
     window.history.pushState(entry, '', next);
@@ -180,6 +181,7 @@ window.addEventListener('popstate', () => {
   dom.input.value = query;
   state.view = from.view ?? 'results';
   state.shelf = saved.shelf ?? '';
+  state.brand = saved.brand ?? '';
   state.shelfLimit = 40;
   state.suggestIndex = -1;
   stepTaken = false;
@@ -469,7 +471,15 @@ const actions: Record<string, (trigger: HTMLElement) => void> = {
   },
   all: () => { state.showAll = true; render(); },
   query: trigger => { takeStep(); state.q = trigger.dataset.q ?? ''; state.view = 'results'; dom.input.value = state.q; void startLive(); window.scrollTo({ top: 0 }); },
-  shelf: trigger => { takeStep(); state.shelf = trigger.dataset.id ?? ''; state.shelfLimit = 40; render(); },
+  shelf: trigger => {
+    takeStep();
+    state.shelf = trigger.dataset.id ?? '';
+    /* "All categories" goes back to the home page, so it lets go of the brand too. */
+    if (trigger.dataset.brand !== undefined) state.brand = trigger.dataset.brand;
+    state.shelfLimit = 40;
+    render();
+  },
+  brand: trigger => { takeStep(); state.brand = trigger.dataset.id ?? ''; state.shelfLimit = 40; render(); },
   moreCards: () => { state.shelfLimit += 40; render(); },
   product: trigger => {
     takeStep();
