@@ -2,17 +2,65 @@
    by grouping listings under their product's name and sorted into categories by what they are.
    Nothing here is picked by hand, so new shops and new products appear on their own. */
 
+/* Accessories named after the laptop they go with. */
+const LAPTOP_ACCESSORY = /\b(laptop|notebook|macbook)s? (cooler|cooling|stand|bag|backpack|sleeve|ram|memory|charger|adapter|battery|skin|table|holder|tray|lock|keyboard|display|screen|hinge|fan|caddy|hard)\b|\b(sodimm|so dimm|cooling pad|backpack|bag|sleeve|caddy|thermal|paste|enclosure|sticker|protector)\b/;
+const SAYS_LAPTOP = /\b(laptop|notebook|macbook|chromebook)\b/;
+/* Things that share a laptop's line name or say "laptop" for whom they suit. */
+const NEVER_A_LAPTOP = /\b(handheld|console|ally|smartwatch|smart watch|hub|dock|stand|desk|mouse|dryer|digital notebook|graphic tablet|nuc|mini pc)\b/;
+/* Words a laptop's own listing never has. */
+const PC_PART = /\b(motherboard|mainboard|graphics card|gddr\d|power supply|psu|casing|mid tower|full tower|chassis|cabinet|monitor|liquid cooler|cpu cooler|aio|keycaps?|mouse ?pad|router|mesh wifi|earbuds|headset|headphones?|controller)\b/;
+/* Words a laptop's listing can have ("backlit keyboard", "16GB RAM"), but a part's has too. */
+const PART_HINT = /\b(keyboard|mouse|cooler|fan|ram|ssd|ddr[345]|rtx|gtx|graphics|gaming chair|chair|desk|speaker|webcam)\b/;
+const LAPTOP_SPEC = /\b(core i[3579]|core ultra|core [3579]|ryzen (ai )?[3579]|celeron|pentium|snapdragon x|m[1-9] (pro|max|chip)|apple m[1-9]|\d{4,5}h[sx]?|\d{4}u)\b/;
+
+/** Whether a product whose key names a laptop line is really something else: a part, a monitor,
+    a laptop accessory. `full` is the key with the listings' full names, written like a key;
+    `short` the same with each name cut at its first detail, before "with free mouse & bag". */
+export function notALaptop(full, short = full) {
+  if (LAPTOP_ACCESSORY.test(short) || NEVER_A_LAPTOP.test(short)) return true;
+  if (SAYS_LAPTOP.test(full)) return false;
+  const text = full;
+  if (PC_PART.test(text)) return true;
+  return PART_HINT.test(text) && !LAPTOP_SPEC.test(text);
+}
+
+/* A name up to its first detail, as productKey cuts it: "… Monitor with HDMI Cable" is a monitor. */
+const headline = name => name.toLowerCase().replace(/\(.*?\)|\[.*?\]/g, ' ').split(/\s[-|–]\s|,|\swith\s|\sfor\s/)[0];
+const asKeyText = text => text.replace(/[^a-z0-9+]+/g, ' ').trim();
+
+/** The shelf a product goes on. The key decides, as it always did; a rule's `unless` can turn a
+    product away, and then the full names decide among the rules that would still take it. */
+export function categoryOf(key, names, rules = CATEGORY_RULES) {
+  const full = asKeyText([key, ...names.map(name => name.toLowerCase())].join(' '));
+  const short = asKeyText([key, ...names.map(headline)].join(' '));
+  const takes = rule => !rule.unless?.(full, short);
+  const at = rules.findIndex(rule => takes(rule) && rule.test.test(key));
+  const turnedAway = rules.some((rule, i) => (at < 0 || i < at) && !takes(rule) && rule.test.test(key));
+  if (!turnedAway) return at;
+  /* A listing that says "monitor" is one, whatever ports it lists ("Headphone" jack). Otherwise
+     the names' headlines first, so a stand "with USB hub" is not a hub; then all of them. */
+  const fits = text => rules.findIndex(rule => takes(rule) && rule.test.test(text));
+  const screens = rules.findIndex(rule => rule.id === 'screens');
+  if (screens >= 0 && /\bmonitor\b/.test(full)) return screens;
+  const first = fits(short);
+  return rules[first]?.id === 'more' ? fits(full) : first;
+}
+
 /* Checked in order: a charger for an iPhone is a charger, a Galaxy Watch is a watch. */
 export const CATEGORY_RULES = [
   { id: 'power', label: 'Chargers & power', test: /\b(charger|chargers|adapter|cable|power ?bank|magsafe|hub|dock|wireless charging)\b/ },
   { id: 'audio', label: 'Earbuds & speakers', test: /\b(airpods|buds|earbuds|earphones?|headphones?|headset|speakers?|soundbar|neckband|tws|airdots|soundcore|marshall)\b/ },
   /* "Dual Band" is a Wi-Fi router, not a fitness band. */
   { id: 'watches', label: 'Smartwatches', test: /\b(watch|(?<!\b(single|dual|tri|quad) )band)\b/ },
-  { id: 'tablets', label: 'Tablets', test: /\b(ipad|tab|pad|tablet)\b/ },
-  { id: 'laptops', label: 'Laptops', test: /\b(macbook|laptop|notebook|vivobook|zenbook|ideapad|thinkpad|thinkbook|inspiron|vostro|latitude|pavilion|victus|omen|envy|elitebook|probook|aspire|nitro|swift|predator|legion|loq|tuf|rog|chromebook)\b/ },
+  /* A mouse pad or a laptop's cooling pad is not a tablet. */
+  { id: 'tablets', label: 'Tablets', test: /\b(ipad|tab|pad|tablet)\b/, unless: full => /\b(mouse ?pad|mouse|cooling pad|cooler|cooling|desk ?pad|gaming pad)\b/.test(full) },
+  /* ROG, TUF, Legion, Predator, Nitro and Omen also name motherboards, graphics cards, monitors,
+     coolers and mice, and a "Laptop Cooler" or "Laptop RAM" is not a laptop: `unless` reads the
+     listings' full names and sends those on to the shelves below. */
+  { id: 'laptops', label: 'Laptops', test: /\b(macbook|laptop|notebook|vivobook|zenbook|ideapad|thinkpad|thinkbook|inspiron|vostro|latitude|pavilion|victus|omen|envy|elitebook|probook|aspire|nitro|swift|predator|legion|loq|tuf|rog|chromebook)\b/, unless: notALaptop },
   { id: 'gaming', label: 'Cameras & gaming', test: /\b(camera|cam|gimbal|insta360|gopro|osmo|drone|controller|gamepad|playstation|ps5|ps4|xbox|console|nintendo|switch 2)\b/ },
   { id: 'screens', label: 'Monitors & TVs', test: /\b(monitor|tv|television|projector)\b/ },
-  { id: 'pc', label: 'PC & accessories', test: /\b(ssd|hdd|nvme|ram|ddr4|ddr5|motherboard|processor|ryzen|graphics|rtx|gtx|radeon|psu|casing|cooler|keyboard|mouse|router|mesh|access point|(dual|tri) band|wi fi|ups|webcam|printer|scanner|pendrive|flash drive|memory card)\b/ },
+  { id: 'pc', label: 'PC & accessories', test: /\b(ssd|hdd|nvme|ram|ddr4|ddr5|motherboard|processor|ryzen|graphics|rtx|gtx|radeon|psu|power supply|casing|mid tower|full tower|chassis|cooler|cooling pad|keycaps?|keyboard|mouse|router|mesh|access point|(dual|tri) band|wi fi|ups|webcam|printer|scanner|pendrive|flash drive|memory card)\b/ },
   { id: 'phones', label: 'Phones', test: /\b(iphone|galaxy|redmi|poco|pixel|oneplus|honor|vivo|oppo|realme|infinix|tecno|motorola|moto|nokia|nothing phone|xiaomi \d+|symphony|walton primo|meizu|zte|nubia|huawei|itel|lava|tcl|blackview|ulefone|doogee|oukitel|cmf phone)\b/ },
   { id: 'more', label: 'More', test: /./ }
 ];
@@ -208,7 +256,7 @@ export function* discoverCategoriesSteps(entries, rules = CATEGORY_RULES) {
   const categories = rules.map(rule => ({ id: rule.id, label: rule.label, products: [] }));
   for (const [key, group] of shared) {
     yield;
-    const at = rules.findIndex(rule => rule.test.test(key));
+    const at = categoryOf(key, group.names, rules);
     if (at >= 0) categories[at].products.push(displayName(key, group.names));
   }
   return categories.filter(category => category.products.length);

@@ -858,6 +858,40 @@ test('a model code ending in W is not a size, routers are not watches, and card 
   }
 });
 
+test('the Laptops shelf holds only laptops: ROG/TUF/Legion parts, monitors and laptop accessories go elsewhere', async () => {
+  const { discoverCategories } = await import('../server/browse.mjs');
+  const twice = name => [{ shop: 'a.bd', name }, { shop: 'b.bd', name }];
+  const shelves = discoverCategories([
+    'ASUS ROG STRIX B850-A GAMING WIFI AM5 ATX Motherboard',
+    'ASUS TUF GAMING LC II 360 ARGB Liquid CPU Cooler',
+    'ASUS ROG THOR 1000W Platinum II Power Supply',
+    'Lenovo Legion 27-10 27" 240Hz FHD IPS, Headphone, Gaming Monitor',
+    'ASUS ROG Delta II Tri-Mode Gaming Headset',
+    'ASUS ROG Scabbard II Medium Gaming Mouse Pad',
+    'Lexar 16GB DDR4 3200MHz SODIMM Laptop RAM',
+    'DeepCool N200 Laptop Cooler',
+    'ASUS ROG BP1800 Laptop Gaming Backpack',
+    'ASUS ROG Ally X Gaming Console',
+    'ASUS ROG Strix G16 G614JU Core i7 13th Gen RTX 4050 16GB RAM 512GB SSD 16" Gaming Laptop',
+    'ASUS VivoBook 15 X515JA Core i3 10th Gen 8GB Ram 1TB HDD 15.6" FHD Laptop',
+    'HP Victus 15-fa1393TX Core i5 12th Gen RTX 3050 15.6" FHD Gaming Laptop with Free Mouse & Bag'
+  ].flatMap(twice));
+  const shelfOf = start => shelves.find(shelf => shelf.products.some(product => product.toLowerCase().startsWith(start)))?.id;
+  assert.equal(shelfOf('asus rog strix b850'), 'pc');
+  assert.equal(shelfOf('asus tuf gaming lc'), 'pc');
+  assert.equal(shelfOf('asus rog thor'), 'pc');
+  assert.equal(shelfOf('lenovo legion 27'), 'screens');
+  assert.equal(shelfOf('asus rog delta'), 'audio');
+  assert.equal(shelfOf('asus rog scabbard'), 'pc');
+  assert.equal(shelfOf('lexar'), 'pc');
+  assert.equal(shelfOf('deepcool'), 'pc');
+  assert.notEqual(shelfOf('asus rog bp1800'), 'laptops');
+  assert.equal(shelfOf('asus rog ally'), 'gaming');
+  assert.equal(shelfOf('asus rog strix g16'), 'laptops');
+  assert.equal(shelfOf('asus vivobook'), 'laptops');
+  assert.equal(shelfOf('hp victus'), 'laptops');
+});
+
 test('crawlShop remembers unpriced pages so they do not starve priced pages, and keeps saved prices if robots.txt is unreachable', async () => {
   const { createRobots } = await import('../server/robots.mjs');
   const pages = {
