@@ -190,9 +190,18 @@ window.addEventListener('popstate', () => {
     return;
   }
   if (queryChanged) { liveRequest?.abort(); state.live = { status: 'idle' }; }
+  const leftProduct = Boolean(state.product) && !saved.product;
   state.product = saved.product ?? '';
   render();
+  if (leftProduct) backToList();
 });
+
+/* Where the list was scrolled when a product was opened, so coming back lands there again
+   instead of at the top. */
+let listScroll = 0;
+function backToList(): void {
+  window.scrollTo({ top: listScroll, behavior: 'instant' });
+}
 
 /* The web search costs money per run, so it starts only when someone submits a search, never
    on a keystroke; typing only asks the free price list. A newer search cancels the one in flight. */
@@ -355,6 +364,7 @@ function openProduct(q: string, key: string): void {
   takeStep();
   state.q = q;
   dom.input.value = q;
+  listScroll = 0;
   window.scrollTo({ top: 0 });
   void startLive().then(() => {
     if (state.live.status !== 'done' || state.q !== q) return;
@@ -463,9 +473,10 @@ const actions: Record<string, (trigger: HTMLElement) => void> = {
   moreCards: () => { state.shelfLimit += 40; render(); },
   product: trigger => {
     takeStep();
+    listScroll = window.scrollY;
     state.product = trigger.dataset.id ?? '';
     render();
-    window.scrollTo({ top: 0 });
+    window.scrollTo({ top: 0, behavior: 'instant' });
     /* Opening a product reads every shop's price for it again. */
     liveRequest?.abort();
     liveRequest = new AbortController();
@@ -522,7 +533,7 @@ const actions: Record<string, (trigger: HTMLElement) => void> = {
   },
   clearSaved: () => { forgetAllSaved(); render(); },
   searchWeb: () => { void startLive(true); },
-  allResults: () => { takeStep(); state.product = ''; render(); },
+  allResults: () => { takeStep(); state.product = ''; render(); backToList(); },
   moreResults: () => { state.resultLimit += 40; render(); },
   focusSearch: () => { window.scrollTo({ top: 0 }); dom.input.focus(); },
   retryLive: () => { void startLive(false); },

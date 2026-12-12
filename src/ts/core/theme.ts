@@ -5,7 +5,7 @@ const STORAGE_KEY = 'daamkhoj:theme';
 /* The initial theme is resolved by an inline script in index.html before first paint,
    so this only reads what is already applied and remembers an explicit choice. */
 export const currentTheme = (): ThemeName =>
-  document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+  document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
 
 /* The browser bar colour, matching each theme's page background. */
 const BAR_COLOUR: Record<ThemeName, string> = { light: '#f7f5f0', dark: '#141311' };

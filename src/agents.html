@@ -6,14 +6,14 @@
 <title>Live Agent &amp; Subagent Feed | DaamKhoj</title>
 <meta name="description" content="Real-time visual topology and Server-Sent Events stream of DaamKhoj coordinators, Claude Code subagents, Antigravity subagents, and live server workers.">
 <meta name="robots" content="noindex">
-<meta name="theme-color" content="#141311">
+<meta name="theme-color" content="#f7f5f0">
 <script>
   (function () {
     var saved = null;
     try { saved = localStorage.getItem('daamkhoj:theme'); } catch (e) { /* storage blocked */ }
-    var theme = saved === 'light' ? 'light' : 'dark';
+    var theme = saved === 'dark' ? 'dark' : 'light';
     document.documentElement.dataset.theme = theme;
-    if (theme === 'light') document.querySelector('meta[name="theme-color"]').setAttribute('content', '#f7f5f0');
+    if (theme === 'dark') document.querySelector('meta[name="theme-color"]').setAttribute('content', '#141311');
   })();
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
