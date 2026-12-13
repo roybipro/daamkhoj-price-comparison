@@ -147,9 +147,10 @@ function readJsonLd(html) {
 }
 
 function metaContent(html, name) {
-  const before = html.match(new RegExp(`<meta[^>]+(?:property|name)=["']${name}["'][^>]+content=["']([^"']+)["']`, 'i'));
-  const after = html.match(new RegExp(`<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["']${name}["']`, 'i'));
-  return (before ?? after)?.[1];
+  const before = html.match(new RegExp(`<meta[^>]+(?:property|name)=["']${name}["'][^>]+content=(?:"([^"]+)"|'([^']+)')`, 'i'));
+  if (before) return before[1] ?? before[2];
+  const after = html.match(new RegExp(`<meta[^>]+content=(?:"([^"]+)"|'([^']+)')[^>]+(?:property|name)=["']${name}["']`, 'i'));
+  return after ? (after[1] ?? after[2]) : undefined;
 }
 
 /** A photo address made absolute against its page, or '' when it is not an ordinary web address. */
@@ -209,23 +210,33 @@ export function readStock(html) {
   return new Set(badges).size === 1 ? badges[0] : null;
 }
 
-/** Strips shop SEO boilerplate ("… Price in Bangladesh | Star Tech") and rejects template tokens. */
-export function cleanProductTitle(raw) {
-  const cleaned = String(raw ?? '')
-    .replace(/\s+/g, ' ')
-    .trim()
+const escapeRegExp = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Strips shop SEO boilerplate ("… Price in Bangladesh | Star Tech", "… - The Camera House") and rejects template tokens. */
+export function cleanProductTitle(raw, siteName = '') {
+  const site = String(siteName ?? '').replace(/\s+/g, ' ').trim();
+  const siteSuffix = site.length >= 3
+    ? new RegExp(`(?:\\s*[|–—]\\s*|\\s+-\\s+)${site.split(' ').map(escapeRegExp).join('\\s*')}\\s*$`, 'i')
+    : null;
+  const dropSite = text => {
+    if (!siteSuffix) return text;
+    const without = text.replace(siteSuffix, '').trim();
+    return without.length >= 3 ? without : text;
+  };
+  let cleaned = dropSite(String(raw ?? '').replace(/\s+/g, ' ').trim())
     .replace(/^shop\s+/i, '')
     .replace(/\s+at\s+\S+\.[a-z]+$/i, '')
-    .replace(/\s+(?:best\s+|latest\s+)?price\s+in\s+(?:bangladesh|bd)(?:\s+20\d\d)?(?:\s*[|–—-].*)?$/i, '')
+    .replace(/(?:\s*[|–—-]\s*|\s+)(?:best\s+|latest\s+)?price\s+in\s+(?:bangladesh|bd)(?:\s+20\d\d)?(?:\s*[|–—-].*)?$/i, '')
     .replace(/\s*[|–—-]\s*(?:price\s+in\s+(?:bangladesh|bd)|buy\s+online).*$/i, '')
     .trim();
+  cleaned = dropSite(cleaned);
   if (!cleaned || /%%[a-z_]+%%/i.test(cleaned) || /^(?:price\s+in\s+(?:bangladesh|bd)|home|welcome)\b/i.test(cleaned)) return '';
   return cleaned;
 }
 
-function readHeading(html) {
+function readHeading(html, siteName = '') {
   const headings = [...html.matchAll(/<h1\b[^>]*>([\s\S]*?)<\/h1>/gi)]
-    .map(match => cleanProductTitle(decodeEntities(match[1].replace(/<[^>]+>/g, ' '))))
+    .map(match => cleanProductTitle(decodeEntities(match[1].replace(/<[^>]+>/g, ' ')), siteName))
     .filter(Boolean);
   return headings.length === 1 ? headings[0] : '';
 }
@@ -307,8 +318,9 @@ function headingContradicts(html, name) {
 
 /** The page's clear taka price, or null with the reason it could not be trusted. */
 export function readPage(html) {
+  const siteName = decodeEntities(metaContent(html, 'og:site_name') ?? '').replace(/\s+/g, ' ').trim();
   const rawTitle = decodeEntities(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? '').replace(/\s+/g, ' ').trim();
-  const title = cleanProductTitle(rawTitle);
+  const title = cleanProductTitle(rawTitle, siteName);
   const htmlStock = readStock(html);
   const found = readJsonLd(html) ?? readMeta(html) ?? readMicrodata(html);
 
@@ -318,14 +330,14 @@ export function readPage(html) {
   /* A price with no stated currency might not be taka, so it does not count. */
   if (found.currency !== 'BDT') return { title, price: null, inStock: htmlStock, reason: 'not-taka' };
 
-  const structuredName = cleanProductTitle(found.name);
+  const structuredName = cleanProductTitle(found.name, siteName);
   if (structuredName && contradictsTitle(structuredName, rawTitle)) {
     return { title, price: null, inStock: htmlStock, reason: 'ambiguous' };
   }
   /* A page whose one heading names another model than its data or title is half edited: Star
      Tech's "RTX 4060" title and price sat over an "RTX 5060" heading. Which is sold is unclear. */
   if (headingContradicts(html, structuredName || title)) return { title, price: null, inStock: htmlStock, reason: 'ambiguous' };
-  const name = structuredName || readHeading(html);
+  const name = structuredName || readHeading(html, siteName);
   const inStock = htmlStock === false ? false : (found.inStock ?? htmlStock);
   /* The product photo: the structured data's own, else the page's sharing image. */
   const image = decodeEntities(found.image || metaContent(html, 'og:image') || '');

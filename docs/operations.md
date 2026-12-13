@@ -67,9 +67,11 @@ Set on Render; for local runs copy `.env.example` to `.env`.
 ## Memory
 
 Node's heap on the free plan is about 252 MB (half of 512). Since PR #55 the price list is
-searched from SQLite on disk: at 131k prices the live heap is about 36 MB and the whole process
-about 165 MB (it was 321 MB). The peak is while a new list loads, when its JSON is parsed
-(about 55 MB at 38 MB of JSON) before being copied to disk and let go.
+searched from SQLite on disk, and `watchIndexFile` streams `data/price-index.json` entry by entry
+straight into SQLite without parsing the whole JSON file in memory (which previously spiked heap
+past 215 MB at 63 MB of JSON). At 51 shops (~170k tracked listings, 64 MB JSON), startup peak heap
+stays around 90–105 MB and steady-state live heap around 20–40 MB (even at 240k entries / 95 MB
+JSON with concurrent reloads, peak heap stays under 155 MB).
 
 Before merging a server change that keeps more in memory, measure it under the real cap:
 

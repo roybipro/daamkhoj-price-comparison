@@ -88,6 +88,7 @@ export async function pageMeta(url, { base, search, counts }) {
             alternateName: 'দামখোঁজ',
             url: `${base}/`,
             logo: { '@type': 'ImageObject', url: `${base}/assets/logo-512.png`, width: 512, height: 512 },
+            image: `${base}/assets/logo-512.png`,
             description: "DaamKhoj compares prices across Bangladesh's online shops: phones, laptops, PC parts and gadgets, each price read from the shop's own website.",
             areaServed: { '@type': 'Country', name: 'Bangladesh' }
           }
