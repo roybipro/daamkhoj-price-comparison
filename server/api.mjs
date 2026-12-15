@@ -1,7 +1,8 @@
 /* GET /api/browse gives the home page's shelves of popular products, from the saved price list.
    GET /api/recheck?q=… re-reads the shops' pages behind a search's first results and answers again.
    GET /api/search/quick?q=… answers from the saved price list at once, with no paid request.
-   GET /api/search?q=… runs the paid web search and adds the price list's answer to it.
+   GET /api/search?q=… runs the paid web search and adds the price list's answer to it, or answers from the
+   list alone when enough of its shops have the product in stock.
    GET /api/history?url=…&url=… gives one product's real price history, from its shop pages' urls.
    GET /api/advisor?budget=…&use=gaming|editing|office suggests a PC whose parts fit together, from the price list.
    GET /api/agents (+ /stream, POST /probe, POST /event) serves the live visual feed of agents and workers.
@@ -93,6 +94,17 @@ function combine(web, listed) {
   return { ...web, groups, indexed: listed.priced ?? 0, priced: groups.reduce((sum, group) => sum + group.offers.length, 0) };
 }
 
+/* The web search is paid and takes 30–90 s, nearly all of it the provider fetching Bing. For
+   products this many listed shops have in stock, it added a few offers and no cheaper price. */
+const ENOUGH_SHOPS = 4;
+
+/** Whether the price list answers a search well enough to skip the web: shops that say it's in stock. */
+export function listIsEnough(listed) {
+  if (!listed || listed.broadenedFrom) return false;
+  const offers = (listed.groups ?? []).flatMap(group => group.offers);
+  return new Set(offers.filter(offer => offer.inStock === true).map(offer => offer.shop)).size >= ENOUGH_SHOPS;
+}
+
 export function createApi({
   liveSearch, searchIndex = null, recheck = null, priceHistory = null, advise = null, agentFeed = null,
   allowClient = createRateLimiter(), allowQuick = createRateLimiter({ limit: 120 }), allowRecheck = createRateLimiter({ limit: 30 }),
@@ -156,7 +168,9 @@ export function createApi({
     try {
       /* partial=1 while the shopper is still typing the last word. */
       /* A shopper sees the closest thing the list has rather than nothing. */
-      return send(res, 200, await withHistory(await searchIndex(url.searchParams.get('q'), { partial: url.searchParams.get('partial') === '1', closest: true })));
+      const answer = await withHistory(await searchIndex(url.searchParams.get('q'), { partial: url.searchParams.get('partial') === '1', closest: true }));
+      /* `enough` tells the page a web search would be skipped, so it needn't ask for one. */
+      return send(res, 200, listIsEnough(answer) ? { ...answer, enough: true } : answer);
     } catch (error) {
       return failed(res, error, 'price list search');
     }
@@ -284,7 +298,7 @@ export function createApi({
         : null;
       /* "phones 20000" is answered by the price list alone: a web search can't keep to a price,
          and every one is paid. */
-      if (listed?.budget) return send(res, 200, await withHistory(listed));
+      if (listed?.budget || listIsEnough(listed)) return send(res, 200, await withHistory(listed));
       const web = await liveSearch.run(query);
       return send(res, 200, listed ? combine(web, listed) : web);
     } catch (error) {

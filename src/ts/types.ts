@@ -184,6 +184,8 @@ export interface LiveBudget {
   words: string;
 }
 export interface LiveResult {
+  /** Enough shops in the price list have it in stock, so the server skips the paid web search. */
+  enough?: boolean;
   query: string;
   /** 'index' when the answer came from the saved price list alone. */
   source?: 'index';

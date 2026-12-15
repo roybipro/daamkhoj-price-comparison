@@ -354,6 +354,27 @@ test('the API reports each failure without leaking details', async () => {
   assert.equal((await callApi(createApi({ liveSearch: budget }))).status, 429);
 });
 
+test('the paid web search is skipped when four listed shops have the product in stock', async () => {
+  let paid = 0;
+  const liveSearch = { run: async query => { paid++; return { query, found: 0, groups: [] }; } };
+  const list = (stock, extra = {}) => async query => ({
+    query, source: 'index', priced: stock.length, ...extra,
+    groups: [{ label: '', comparable: false, offers: stock.map(([shop, inStock], at) => ({ shop, inStock, url: `https://${shop}/${at}`, title: 'iPhone 15', price: 100 + at })) }]
+  });
+  const four = [['a.bd', true], ['b.bd', true], ['c.bd', true], ['d.bd', true]];
+  const ask = async (stock, extra) => {
+    paid = 0;
+    const { status, body } = await callApi(createApi({ liveSearch, searchIndex: list(stock, extra) }));
+    assert.equal(status, 200);
+    return { paid, source: body.source };
+  };
+  assert.deepEqual(await ask(four), { paid: 0, source: 'index' });
+  assert.equal((await ask(four.slice(1))).paid, 1, 'three shops are not enough');
+  assert.equal((await ask([...four.slice(1), ['b.bd', true]])).paid, 1, 'one shop twice is one shop');
+  assert.equal((await ask([...four.slice(1), ['d2.bd', false], ['e.bd', null]])).paid, 1, 'out of stock or unknown does not count');
+  assert.equal((await ask(four, { broadenedFrom: 'iphone 15 case' })).paid, 1, 'a different, broader product does not count');
+});
+
 test('the search engine is a setting, and a mistyped one fails at startup', async () => {
   let url;
   const fetchImpl = async (_, init) => { url = new URL(JSON.parse(init.body).url); return new Response('{"organic":[]}'); };

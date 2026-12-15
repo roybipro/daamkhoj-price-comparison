@@ -106,7 +106,9 @@ read in the last half hour are skipped.
 |---|---|
 | `q` | The search |
 
-Runs the paid web search (40–90 s) and merges the price list's answer into it. Adds `found`,
+When at least 4 shops in the price list have the product in stock, answers from the list at once
+(`source: "index"`), with no paid request; `/api/search/quick` marks such answers `enough: true`.
+Otherwise runs the paid web search (30–90 s) and merges the price list's answer into it. Adds `found`,
 `skipped` counts from the web pages and `cached: true` when the answer came from the 3-hour cache.
 Answers 503 if no Bright Data key is set.
 

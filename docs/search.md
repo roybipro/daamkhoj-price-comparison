@@ -7,7 +7,7 @@ add to it.
 |---|---|---|---|---|
 | Price list | every pause in typing, and on Enter | `/api/search/quick` | ~10 ms on the server | free |
 | Re-check | ~1 s after results show | `/api/recheck` | 1–5 s | free (reads shop pages) |
-| Web search | on Enter | `/api/search` | 40–90 s | paid (Bright Data) |
+| Web search | on Enter, unless 4 listed shops have it in stock | `/api/search` | 30–90 s | paid (Bright Data) |
 
 ## The flow in the browser
 
@@ -141,6 +141,12 @@ reads them again anyway.
    (`safe-fetch.mjs`), one clear taka price required, and the page's own product name must match.
 4. **Clean up and group** exactly as the price list does, then merge with the list's answer. The
    same page in both counts once; the fresher copy wins.
+
+**When it is skipped.** If at least 4 different shops in the price list say the product is in stock
+(`listIsEnough` in `server/api.mjs`), or the search has a price in it, the list's answer is the whole
+answer. On popular products the web search added a few offers, mostly from shops already in the
+list, and no cheaper price, while nearly all its time is Bright Data fetching Bing (26–88 s measured
+2026-12-15; reading the shop pages took 1–3 s).
 
 Costs and limits: each search is 2 paid requests. Results are cached for
 `LIVE_SEARCH_CACHE_MINUTES` (180). Identical searches running at once share one. A daily limit

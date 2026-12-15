@@ -295,6 +295,14 @@ async function startLive(webSearch = false): Promise<void> {
     return;
   }
 
+  /* Enough shops in our list have it in stock, so the server would skip the paid web search. */
+  if (hasPrices(listed) && listed.result.enough) {
+    state.live = { ...listed, pending: false, typed };
+    render();
+    void recheckShown(request);
+    return;
+  }
+
   state.live = hasPrices(listed) ? { ...listed, pending: true, typed } : { status: 'loading', query: searched };
   render();
   /* While the web search runs, the list's prices are read again from the shops. */
