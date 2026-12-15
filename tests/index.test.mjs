@@ -1267,3 +1267,10 @@ test('home page links 48px-multiple favicons, /favicon.ico, presentation-attribu
   assert.equal(org.logo.url, 'https://damkhoj.tech/assets/logo-512.png');
   assert.equal(org.image, 'https://damkhoj.tech/assets/logo-512.png');
 });
+
+test('a shop with no current prices is not listed or counted', async () => {
+  const { buildBrowse } = await import('../server/browse.mjs');
+  const browse = buildBrowse(() => ({ groups: [] }), { 'a.bd': 3, 'stale.bd': 0, 'b.bd': 7 }, []);
+  assert.deepEqual(browse.shops, [{ shop: 'b.bd', prices: 7 }, { shop: 'a.bd', prices: 3 }]);
+  assert.equal(browse.prices, 10);
+});

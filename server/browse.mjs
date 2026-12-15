@@ -324,7 +324,10 @@ export function* buildBrowseSteps(search, shopCounts, categories) {
 
   return {
     shelves,
-    shops: Object.entries(shopCounts).map(([shop, prices]) => ({ shop, prices })).sort((a, b) => b.prices - a.prices),
+    /* A shop whose prices have all gone stale (it refuses the crawl, say) is left out of the list
+       and the count until they can be read again. */
+    shops: Object.entries(shopCounts).filter(([, prices]) => prices > 0)
+      .map(([shop, prices]) => ({ shop, prices })).sort((a, b) => b.prices - a.prices),
     prices: Object.values(shopCounts).reduce((sum, count) => sum + count, 0)
   };
 }
