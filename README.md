@@ -15,11 +15,12 @@ every shop's price side by side, cheapest first, with each price read from the s
   pages, and says whether today's price is the lowest it has been.
 - **Saved products**: save a product (in your browser, no account) and the home page shows how
   its price moved since.
-- **Build**: add a PC's parts (or anything bought together) and see the total from the cheapest
+- **Build**: add a PC's parts, monitor, keyboard and mouse, and see the total from the cheapest
   mix of shops, or from one shop, and share it by link.
 - **Build me a PC**: a budget and a use (gaming, editing, office) give a PC of in-stock parts
   that fit together (socket, memory, power), chosen by rules from real prices.
-- **Web search** on Enter finds shops the crawl doesn't cover.
+- **Web search**, from a button when the price list has no exact match, finds shops the crawl
+  doesn't cover.
 - **For AI agents**: an MCP server at `https://damkhoj.tech/mcp` lets Claude, ChatGPT,
   Cursor and other agents ask which shop is cheapest ([docs/mcp.md](docs/mcp.md)).
 

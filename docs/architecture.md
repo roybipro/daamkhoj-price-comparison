@@ -16,7 +16,7 @@ dependencies: TypeScript is the only package, and it is only used to build.
 │ src/ts (TypeScript → plain JS)  │  ┌──────────────── Node server (Render) ─────────────────┐
 │  type  → /api/search/quick      │──▶ tools/serve.mjs   static files, robots.txt, sitemap   │
 │  pause → /api/recheck           │  │ server/api.mjs    routes, rate limits, errors         │
-│  Enter → /api/search            │  │ price-index.mjs   JSON → SQLite on disk → search      │
+│  button → /api/search           │  │ price-index.mjs   JSON → SQLite on disk → search      │
 │  home  → /api/browse            │  │ recheck.mjs       re-read shop pages behind results   │
 └─────────────────────────────────┘  │ freshen.mjs       re-read popular products all day    │
                                      │ live-search.mjs   paid web search (Bright Data/Bing)  │
@@ -35,9 +35,9 @@ dependencies: TypeScript is the only package, and it is only used to build.
 2. **Re-checks (seconds).** While a shopper looks at results, the server re-reads the shop pages
    behind them (`/api/recheck`), so the prices on screen are minutes old instead of a night old.
    A background freshener does the same for popular products all day.
-3. **Live web search (about a minute, paid).** When a shopper presses Enter, a web search finds
-   shops the crawl doesn't cover, reads each page's own price, and merges the answer with the
-   list's. See [search.md](search.md#live-web-search).
+3. **Live web search (about a minute, paid).** When the list has no match, or only a broader one,
+   the shopper can press **Search the web**. It finds shops the crawl
+   doesn't cover, reads each page's own price, and merges the answer with the list's. See [search.md](search.md#live-web-search).
 
 Only prices read from a shop's own page, for the product asked about, ever reach a customer.
 

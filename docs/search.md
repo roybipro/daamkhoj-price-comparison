@@ -7,7 +7,7 @@ add to it.
 |---|---|---|---|---|
 | Price list | every pause in typing, and on Enter | `/api/search/quick` | ~10 ms on the server | free |
 | Re-check | ~1 s after results show | `/api/recheck` | 1–5 s | free (reads shop pages) |
-| Web search | on Enter | `/api/search` | 40–90 s | paid (Bright Data) |
+| Web search | the **Search the web** button | `/api/search` | 40–90 s | paid (Bright Data) |
 
 ## The flow in the browser
 
@@ -17,9 +17,13 @@ add to it.
    Each new keystroke cancels the request before it.
 2. **About 1 s after typing stops:** `recheckShown` asks `/api/recheck` to re-read the shop pages
    behind the results, and `applyFresh` (`core/live.ts`) swaps in the new prices.
-3. **Enter:** `startLive` asks the list first. If the list corrected the spelling
-   ("onplus" → "oneplus"), the paid web search runs with the corrected words. The web answer
-   then replaces or adds to what is shown, with a note if it found nothing more.
+3. **Enter:** `startLive` asks the list for the whole words and re-checks those prices. It
+   goes on to the paid web search only when the server has no price list to ask (a 404 or 503).
+4. **Search the web:** this button shows only when the list has no match, or only a broader one
+   (not for a search with a price in it). `startLive(true)` asks the list again, then runs the
+   paid web search, with the corrected words if the list corrected the spelling ("onplus" →
+   "oneplus"). The web answer then replaces or adds to what is shown, with a note if it found
+   nothing more.
 
 ## Instant search: the price list
 
