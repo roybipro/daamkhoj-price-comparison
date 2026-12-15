@@ -29,7 +29,8 @@ add to it.
 
 The list is committed as JSON (`data/price-index.json`, ~54 MB). When the server loads it, it
 copies the list into a private temporary SQLite database (Node's built-in `node:sqlite`) and lets
-the JSON go. The database is deleted when it is closed.
+the JSON go. The database is deleted when it is closed. A deploy's build makes the first one ahead
+of time (`prepareIndex`, see [operations](operations.md#deploying)), so the server only opens it.
 
 | Table | Holds |
 |---|---|

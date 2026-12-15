@@ -41,7 +41,7 @@ works.
 | Command | |
 |---|---|
 | `npm run dev` / `npm start` | Build and serve / serve the existing build (`PORT`, `HOST`) |
-| `npm run build` | Emit `dist/` |
+| `npm run build` | Emit `dist/`, and prepare the price list's search database (`data/price-index.db`, not committed) |
 | `npm run typecheck` | `tsc --noEmit` only |
 | `npm test` | Build, then `tests/*.test.mjs` |
 | `npm run check` | Build, then check the built site's references |
