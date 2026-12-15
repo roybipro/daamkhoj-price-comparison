@@ -54,7 +54,7 @@ and `verbatimModuleSyntax` (type-only imports must say `import type`).
 - **Build** tab (`?view=build`; `src/ts/core/basket.ts`, `src/ts/ui/basket.ts`): products added
   with **Add to build**, which only PC parts, monitors, keyboards, mice and UPSes have
   (`src/ts/core/buildpart.ts` tells them by the shops' names; phones, laptops and the rest have
-  no button). There is one button per version when a product page lists several, since a build
+  no button). It opens a choice of versions when a product page lists several, since a build
   needs a version. The build is kept in this browser (`daamkhoj.basket.v1`,
   at most 15). Each is priced from
   the quick search that found it, in-stock offers only, and the build is totalled two ways: the

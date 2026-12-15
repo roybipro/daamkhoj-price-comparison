@@ -52,7 +52,6 @@ footer .fine { flex: 1 1 340px; max-width: 70ch; line-height: 1.65; }
 
 @media (max-width: 960px) {
   .offer { grid-template-columns: minmax(0, 1fr) auto; gap: 10px 16px; padding: 15px 18px; }
-  .offer.live { grid-template-columns: minmax(0, 1fr) auto; }
   .offer .seller { grid-column: 1; grid-row: 1; }
   .offer .price { grid-column: 2; grid-row: 1; text-align: right; }
   .offer .p-line { justify-content: flex-end; }
@@ -60,7 +59,10 @@ footer .fine { flex: 1 1 340px; max-width: 70ch; line-height: 1.65; }
   .offer .meta { grid-column: 1 / -1; grid-row: 2; }
   .offer .trust { grid-column: 1; grid-row: 3; }
   .offer .acts { grid-column: 2; grid-row: 3; }
-  .offer.live .acts { grid-column: 1 / -1; }
+  /* Two lines, each sized by its own contents: shop and price, then stock and the link. */
+  .offer.live { display: flex; flex-wrap: wrap; }
+  .offer.live .seller, .offer.live .meta { flex: 1 1 52%; }
+  .offer.live .price { flex: none; max-width: 42%; }
   .tip { left: 0; width: min(340px, 88vw); }
 }
 

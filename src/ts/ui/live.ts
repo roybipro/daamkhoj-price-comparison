@@ -25,32 +25,32 @@ function stockTag(offer: LiveOffer): string {
   return '<span class="tag">Stock not stated</span>';
 }
 
-/* "Checked 5 min ago", green while it is under an hour old; the exact time on hover. */
-function checkedTag(iso: string): string {
-  const fresh = Date.now() - Date.parse(iso) < 60 * 60 * 1000;
-  return `<span class="tag${fresh ? ' ok' : ''}" title="${escapeHtml(clock(iso))}">Checked ${escapeHtml(ago(iso))}</span>`;
+/* "Checked 5 min ago"; the exact time on hover. */
+function checkedNote(iso: string): string {
+  return `<span class="checked-at" title="${escapeHtml(clock(iso))}">Checked ${escapeHtml(ago(iso))}</span>`;
 }
 
 /* Two letters stand in for a logo, since live shops come from the open web. */
 const initials = (shop: string): string => shop.replace(/^www\./, '').slice(0, 2).toUpperCase();
 
-function liveRow(offer: LiveOffer, group: LiveGroup, checkedAt: string): string {
+function liveRow(offer: LiveOffer, group: LiveGroup, checkedAt: string, manyVersions: boolean): string {
   const isLowest = group.lowest === offer.url;
   const isOut = offer.inStock === false;
   const href = safeHttpUrl(offer.url);
-  return `<div class="offer live${isLowest ? ' pick' : ''}${isOut ? ' out' : ''}">
+  return `<div class="offer live${isLowest && !manyVersions ? ' pick' : ''}${isOut ? ' out' : ''}">
     <div class="seller">
       <span class="mono" aria-hidden="true"><img src="${escapeHtml(shopLogo(offer.shop))}" alt="" loading="lazy" onerror="this.remove()">${escapeHtml(initials(offer.shop))}</span>
       <span class="t">
         <div class="store-name">${escapeHtml(offer.shop)}</div>
-        <div class="sub">${escapeHtml(offer.title)}</div>
+        <div class="sub" title="${escapeHtml(offer.title)}">${escapeHtml(offer.title)}</div>
       </span>
     </div>
     <div class="price">
       <div class="p-line">${isLowest ? priceTag(offer.price) : `<b class="num">${money(offer.price)}</b>`}</div>
-      ${isLowest ? '<span class="save">Lowest for this version</span>' : ''}
+      ${isLowest ? `<span class="save">Lowest for ${escapeHtml(group.label)}</span>`
+        : group.comparable ? `<span class="ver">${escapeHtml(group.label)}</span>` : ''}
     </div>
-    <div class="meta">${stockTag(offer)}${checkedTag(offer.checkedAt ?? checkedAt)}<span class="tag live-trust">Shop not rated yet</span></div>
+    <div class="meta">${stockTag(offer)}${checkedNote(offer.checkedAt ?? checkedAt)}</div>
     <div class="acts">${href
       ? `<a class="shop-link" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer nofollow"
           aria-label="${escapeHtml(`Visit shop: ${offer.title} on ${offer.shop}`)}"
@@ -59,27 +59,24 @@ function liveRow(offer: LiveOffer, group: LiveGroup, checkedAt: string): string 
   </div>`;
 }
 
-function liveGroup(group: LiveGroup, checkedAt: string, query: string, action = ''): string {
-  const buyable = group.offers.filter(offer => offer.inStock !== false);
-  const allOut = buyable.length === 0;
-  const note = group.comparable
-    ? `${pluralCount(group.offers.length, 'shop')} selling this version of “${query}”`
-    : 'Not compared, because these pages do not say which version they sell';
-  const choice = group.comparable && group.offers.length > 1;
-  const startOffer = buyable[0] ?? group.offers[0];
-  const endOffer = buyable[buyable.length - 1] ?? group.offers[group.offers.length - 1];
-  const pictured = [...buyable, ...group.offers].map(offer => offer.image && safeHttpUrl(offer.image)).find(Boolean);
-  return `<section class="group${group.comparable ? '' : ' unclear'}">
+/* Every shop's price in one card, in stock first and then cheapest first. A row names its
+   version when the shop's page states it, and "lowest" is still decided inside one version, never across two. */
+function offersCard(groups: LiveGroup[], checkedAt: string): string {
+  const rows = groups
+    .flatMap(group => group.offers.map(offer => ({ group, offer })))
+    .sort((a, b) => Number(a.offer.inStock === false) - Number(b.offer.inStock === false) || a.offer.price - b.offer.price);
+  const manyVersions = groups.length > 1;
+  const unstated = groups.some(group => !group.comparable);
+  const note = [
+    rows.length > 1 && (rows.some(row => row.offer.inStock === false) ? 'In stock first, then cheapest.' : 'Cheapest first.'),
+    unstated ? "Where no version is shown, the shop's page doesn't say which one it sells." : manyVersions && 'Compare prices of the same version.',
+    'Shops are not rated yet.'
+  ].filter(Boolean).join(' ');
+  return `<section class="group">
     <div class="group-head">
-      ${pictured ? `<span class="gh-img"><img src="${escapeHtml(pictured)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentElement.remove()"></span>` : ''}
-      <div class="gh-main">
-        <div class="gh-kicker"><span class="pill live">Live</span>${allOut ? '<span class="tag warn">Out of stock</span>' : ''}</div>
-        <h3>${escapeHtml(group.label)}<span class="sub">${escapeHtml(note)}</span></h3>${action ? `<div class="gh-acts">${action}</div>` : ''}
-      </div>
-      ${choice ? `<div class="gh-price">${priceTag(startOffer.price, 'from')}
-        ${endOffer.price > startOffer.price ? `<div class="range">up to <span class="num">${money(endOffer.price)}</span></div>` : ''}</div>` : ''}
+      <div class="gh-main"><h3>${pluralCount(rows.length, 'price')}<span class="sub">${note}</span></h3></div>
     </div>
-    <div class="offers">${group.offers.map(offer => liveRow(offer, group, checkedAt)).join('')}</div>
+    <div class="offers">${rows.map(({ offer, group }) => liveRow(offer, group, checkedAt, manyVersions)).join('')}</div>
   </section>`;
 }
 
@@ -390,20 +387,23 @@ function productDetail(result: LiveResult, card: ResultCard, many: boolean): str
       offers: (group ? [group] : groups).flatMap(each => each.offers).map(({ shop, url, title, price, inStock }) => ({ shop, url, title, price, inStock }))
     };
     return `<button class="save-btn${inBuild ? ' on' : ''}" data-act="build" data-item="${escapeHtml(JSON.stringify(data))}" aria-pressed="${inBuild}"${full ? ` disabled title="A build holds up to ${MAX_BASKET} products"` : ''}>
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inBuild ? '<path d="m5 12.5 4.5 4.5L19 7.5"/>' : '<path d="M12 5v14M5 12h14"/>'}</svg>${inBuild ? 'In your build' : perVersion && group ? 'Add this version' : 'Add to build'}</button>`;
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inBuild ? '<path d="m5 12.5 4.5 4.5L19 7.5"/>' : '<path d="M12 5v14M5 12h14"/>'}</svg>${perVersion && group ? escapeHtml(group.label) : inBuild ? 'In your build' : 'Add to build'}</button>`;
   };
+  /* Stays open while a version is in the build, so a click shows its tick and can be undone. */
+  const versionMenu = perVersion ? `<details class="add-menu"${versions.some(group => inBasket(`${card.key} · ${group.label}`)) ? ' open' : ''}>
+      <summary class="save-btn">Add to build</summary>
+      <div class="add-list" role="group" aria-label="Choose a version to add to your build">${versions.map(buildButton).join('')}</div></details>` : '';
   const historyBox = `<div data-history="${escapeHtml(card.key)}" data-urls="${escapeHtml(JSON.stringify(urls))}">${history ? historyPanel(history, card) : ''}</div>`;
   return `${many ? `<button class="link back" data-act="allResults">All results for “${escapeHtml(result.query)}”</button>` : ''}
     <div class="detail-head">
       ${card.image ? `<span class="gh-img big"><img src="${escapeHtml(card.image)}" alt="" referrerpolicy="no-referrer" onerror="this.parentElement.remove()"></span>` : ''}
       <div class="dh-main"><h2>${escapeHtml(card.title)}</h2>
         <p>${card.shops.length > 1 ? `${pluralCount(card.shops.length, 'shop')}, ` : '1 shop, '}${card.to > card.from ? `${money(card.from)} to ${money(card.to)}` : money(card.from)}${escapeHtml(statusNote)}</p>
-        <div class="dh-acts">${saveButton}${forBuild && !perVersion ? buildButton(versions[0] ?? null) : ''}</div></div>
+        <div class="dh-acts">${saveButton}${!forBuild ? '' : perVersion ? versionMenu : buildButton(versions[0] ?? null)}</div></div>
     </div>
-    <p class="fine-print">Only the same version is compared. Prices can change, so confirm on the shop's site before you pay.</p>
     ${historyBox}
-    ${perVersion ? '<p class="fine-print">This product comes in several versions: add the one you need to your build from its list below.</p>' : ''}
-    ${groups.map(group => liveGroup(group, result.checkedAt, result.query, perVersion && group.comparable ? buildButton(group) : '')).join('')}`;
+    ${offersCard(groups, result.checkedAt)}
+    <p class="fine-print">Only the same version is compared. Prices can change, so confirm on the shop's site before you pay.</p>`;
 }
 
 export function liveView(live: LiveState, view: { product: string; limit: number } = { product: '', limit: 40 }): string {
