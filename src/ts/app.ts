@@ -206,8 +206,9 @@ function backToList(): void {
   window.scrollTo({ top: listScroll, behavior: 'instant' });
 }
 
-/* The web search costs money per run, so it starts only when someone submits a search, never
-   on a keystroke; typing only asks the free price list. A newer search cancels the one in flight. */
+/* The web search costs money per run, so it starts only from the "Search the web" button;
+   typing and Enter only ask the free price list (Enter falls back to the
+   web search when the server has no list). A newer search cancels the one in flight. */
 let liveRequest: AbortController | undefined;
 
 /**

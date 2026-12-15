@@ -276,7 +276,11 @@ test('the server picks up a new crawl without restarting, and keeps the last goo
   const dir = await mkdtemp(path.join(tmpdir(), 'daamkhoj-'));
   const file = path.join(dir, 'list.json');
   let time = NOW;
-  const search = watchIndexFile(file, { now: () => time, checkEveryMs: 1000 });
+  let damagedRead;
+  const damagedWasRead = new Promise(resolve => { damagedRead = resolve; });
+  const search = watchIndexFile(file, {
+    now: () => time, checkEveryMs: 1000, log: line => { if (line.startsWith('price list not reloaded')) damagedRead(); }
+  });
   assert.equal((await search('iphone 15')).priced, 0);
 
   await saveIndexFile(file, listOf(entry('a.bd', 'iPhone 15 128GB', 82000)));
@@ -287,6 +291,9 @@ test('the server picks up a new crawl without restarting, and keeps the last goo
   await writeFile(file, 'damaged');
   time += 5000;
   assert.equal((await search('iphone 15')).priced, 1);
+  /* It is read in the background: written over too soon, that read would find the next list instead. */
+  await damagedWasRead;
+  assert.equal((await search('iphone 15')).priced, 1, 'a damaged list never replaces the last good one');
 
   /* A newer list is built in the background: the last one answers until it takes over. */
   await saveIndexFile(file, listOf(entry('a.bd', 'iPhone 15 128GB', 82000), entry('b.bd', 'iPhone 15 128GB', 81000)));
