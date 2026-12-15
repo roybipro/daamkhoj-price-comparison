@@ -114,12 +114,12 @@ export function basketView(): string {
   const items = basketItems();
   if (!items.length) {
     return `<div class="lead"><h2>Your build</h2>
-      <p>Add the parts of a PC, or any products you want together, and see what they cost in all: each from its cheapest shop, or everything from one shop.</p></div>
+      <p>Add the parts of a PC, with its monitor, keyboard and mouse, and see what they cost in all: each from its cheapest shop, or everything from one shop.</p></div>
       ${sharedBanner()}
       ${advisorForm()}
       <div class="empty"><h3>Nothing in your build yet</h3>
-      <p>Let us suggest one above, or search for a product, open it, and press <b>Add to build</b>.</p>
-      <button class="chip" data-act="focusSearch">Search for a product</button></div>`;
+      <p>Let us suggest one above, or search for a PC part, open it, and press <b>Add to build</b>.</p>
+      <button class="chip" data-act="focusSearch">Search for a PC part</button></div>`;
   }
   const offers = new Map(items.map(item => {
     const status = basketPrices(item.key);

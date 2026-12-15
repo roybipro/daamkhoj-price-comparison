@@ -168,6 +168,23 @@ test('a build is priced as the cheapest mix and as one shop', async () => {
   assert.equal(partial.shops[0].picks.size, 2);
 });
 
+test('only PC parts and what goes with them can be added to a build', async () => {
+  const { isBuildPart } = await import('../dist/js/core/buildpart.js');
+  for (const name of ['AMD Ryzen 5 7600 AM5 Gaming Processor', 'MSI PRO B650M-A WIFI DDR5 Motherboard', 'Corsair RM750e 750W 80 Plus Gold',
+    'Samsung 990 Pro 1TB NVMe SSD', 'Transcend 32GB DDR5 5600MHz Desktop RAM', 'Sapphire Pulse RX 9070 16GB', 'Western Digital Red Plus 8TB NAS HDD',
+    'Value-Top Mid Tower Gaming Casing with 7 ARGB Fan', 'Xiaomi Redmi A27U 27 inch 4K Monitor', 'Logitech G102 Gaming Mouse']) {
+    assert.equal(isBuildPart([name]), true, name);
+  }
+  for (const name of ['iPhone 17 Lavender / 256GB', 'Samsung Galaxy S25 Ultra 12GB RAM 256GB Snapdragon Processor', 'Redmi Note 14 8/128GB',
+    'Apple Watch Series 11', 'MacBook Pro 14 M5 10-Core CPU 16GB RAM 1TB SSD', 'HP 15 | 15.6" FHD | Ryzen 5 7520U | 8GB DDR4 | 512GB SSD',
+    'Lenovo Pad 12 with Keyboard', 'AirPods Pro 3', 'ORICO M.2 NVMe SSD Enclosure', 'Adjustable Dual Monitor Arm', 'Novation Launchkey 37 Keyboard Controller']) {
+    assert.equal(isBuildPart([name]), false, name);
+  }
+  /* Most shops' names decide, so one odd listing changes nothing. */
+  assert.equal(isBuildPart(['iPhone 17 256GB', 'iPhone 17', 'Motherboard for iPhone 17']), false);
+  assert.equal(isBuildPart([]), false);
+});
+
 test('a build survives a shared link, and a damaged link is ignored', async () => {
   const { decodeBuild, encodeBuild } = await import('../dist/js/core/basket.js');
   const items = [

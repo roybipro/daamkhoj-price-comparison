@@ -2,6 +2,7 @@
    goes through escapeHtml or safeHttpUrl. Trust stays "Not rated": no shop's details have
    been verified, and a real price must not sit beside an invented score. */
 
+import { isBuildPart } from '../core/buildpart.js';
 import { escapeHtml, money, pluralCount } from '../core/format.js';
 import { shopLogo } from '../core/links.js';
 import { historyFor, type PriceHistory } from '../core/history.js';
@@ -371,7 +372,9 @@ function productDetail(result: LiveResult, card: ResultCard, many: boolean): str
   /* One "Add to build" for the product, or one per version when its page lists several: a build
      is priced by the version it needs. */
   const versions = groups.filter(group => group.comparable);
-  const perVersion = versions.length > 1;
+  /* Only what belongs in a PC can be added: a phone's page has no build button. */
+  const forBuild = isBuildPart(groups.flatMap(group => group.offers.map(offer => offer.title)));
+  const perVersion = forBuild && versions.length > 1;
   const buildButton = (group: LiveGroup | null): string => {
     const key = group ? `${card.key} · ${group.label}` : card.key;
     const inBuild = inBasket(key);
@@ -396,7 +399,7 @@ function productDetail(result: LiveResult, card: ResultCard, many: boolean): str
       ${card.image ? `<span class="gh-img big"><img src="${escapeHtml(card.image)}" alt="" referrerpolicy="no-referrer" onerror="this.parentElement.remove()"></span>` : ''}
       <div class="dh-main"><h2>${escapeHtml(card.title)}</h2>
         <p>${card.shops.length > 1 ? `${pluralCount(card.shops.length, 'shop')}, ` : '1 shop, '}${card.to > card.from ? `${money(card.from)} to ${money(card.to)}` : money(card.from)}${escapeHtml(statusNote)}</p>
-        <div class="dh-acts">${saveButton}${perVersion ? versionMenu : buildButton(versions[0] ?? null)}</div></div>
+        <div class="dh-acts">${saveButton}${!forBuild ? '' : perVersion ? versionMenu : buildButton(versions[0] ?? null)}</div></div>
     </div>
     ${historyBox}
     ${offersCard(groups, result.checkedAt)}
