@@ -89,5 +89,39 @@ export const INDEX_SHOPS = [
   { shop: 'droneplacebd.com', sitemap: 'https://droneplacebd.com/sitemap_index.xml', product: /\/product\/[^/]+\/?$/, kind: 'page' },
   { shop: 'camerasourcebd.com', sitemap: 'https://camerasourcebd.com/sitemap_index.xml', product: /\/product\/[^/]+\/?$/, kind: 'page' },
   { shop: 'techvalley.bd', sitemap: 'https://www.techvalley.bd/sitemap.xml', product: ONE_LEVEL, kind: 'page' },
-  { shop: 'computervillage.com.bd', sitemap: 'https://www.computervillage.com.bd/sitemap.xml', product: ONE_LEVEL, kind: 'page' }
+  { shop: 'computervillage.com.bd', sitemap: 'https://www.computervillage.com.bd/sitemap.xml', product: ONE_LEVEL, kind: 'page' },
+
+  /* Added 2026-12-12 after a 15-page check (priced of 15, all with photos and a cart; trailing
+     og:site_name suffixes like "- The Camera House" are stripped in page-price.mjs): The Camera
+     House 15/15 (906 pages: cameras, lenses, gimbals, flashes), Penguin BD 15/15 (3,711 pages:
+     earbuds, keyboards, mice, Anker/Ugreen gadgets), Geary BD 15/15 (9,326 pages: earphones,
+     chargers, smartwatches, accessories), Speed Tech 15/15 (4,329 pages: PC components, CPUs,
+     headsets, webcams), Tech Studio 15/15 (1,211 pages: earbuds, smartwatches, storage), Gadget
+     Monkey BD 15/15 (1,608 pages: IEMs, phones, smart home), Rio International 10/15 (958 pages:
+     phones, MacBooks, watches, audio; 5 old sitemap links 404'd). Left out: Executive Machines
+     (0/15), IT Palace (0/15), ZAH Computers (1 lander page), Gadget Nova (10 non-tech items). */
+  { shop: 'camerahousebd.com', sitemap: 'https://camerahousebd.com/sitemap_index.xml', product: /\/product\/[^/]+\/?$/, kind: 'page' },
+  { shop: 'penguin.com.bd', sitemap: 'https://penguin.com.bd/sitemap_index.xml', product: /\/product\/[^/]+\/?$/, kind: 'page' },
+  { shop: 'gearybd.com', sitemap: 'https://gearybd.com/sitemap.xml', product: /\/product\/[^/]+\/?$/, kind: 'page' },
+  { shop: 'speedtech.com.bd', sitemap: 'https://www.speedtech.com.bd/sitemap.xml', product: ONE_LEVEL, kind: 'page' },
+  { shop: 'techstudio.com.bd', sitemap: 'https://techstudio.com.bd/sitemap.xml', product: /\/product\/[^/]+\/?$/, kind: 'page' },
+  { shop: 'gadgetmonkeybd.com', sitemap: 'https://gadgetmonkeybd.com/sitemap.xml', product: /\/p\/[^/]+\/?$/, kind: 'page' },
+  { shop: 'riointernational.com.bd', sitemap: 'https://riointernational.com.bd/sitemap.xml', product: /\/product\/[^/]+\/?$/, kind: 'page' },
+
+  /* Added 2026-12-12 (batch 2) after the same 15-page check (priced of 15, with photos and a cart):
+     Sony-Rangs 15/15 (747 pages: Sony Alpha cameras, lenses, audio, TVs), City Computer 15/15
+     (1,205 pages: Intel/AMD CPUs, motherboards, DDR5 RAM), Tech Den BD 15/15 (3,462 pages:
+     smartwatches, earbuds, accessories), Brand Bazaar BD 15/15 (1,722 pages: 4K Mini-LED and
+     Google TVs, appliances), Minister BD 14/15 (267 pages: Smart LED TVs, ACs, appliances),
+     Brothers Electronics 13/15 (645 pages: TVs, ACs, appliances), Gadstyle 9/15 (9,431 pages:
+     earphones, Wi-Fi repeaters, chargers, smart gadgets). Left out: Gadget Studio BD (429 rate
+     limit across 50 sitemaps), Salextra (general/medical goods), Dolphin (0/15), Butterfly (4/15),
+     Multimedia Kingdom (sitemap HTTP 500). */
+  { shop: 'shop.rangs.com.bd', sitemap: 'https://shop.rangs.com.bd/sitemap.xml', product: /\/products\/[^/]+\/?$/, kind: 'page' },
+  { shop: 'citycomputer.com.bd', sitemap: 'https://www.citycomputer.com.bd/sitemap.xml', product: ONE_LEVEL, kind: 'page' },
+  { shop: 'techdenbd.com', sitemap: 'https://techdenbd.com/sitemap.xml', product: /\/product\/[^/]+\/?$/, kind: 'page' },
+  { shop: 'brandbazaarbd.com', sitemap: 'https://brandbazaarbd.com/sitemap.xml', product: ONE_LEVEL, kind: 'page' },
+  { shop: 'ministerbd.com', sitemap: 'https://ministerbd.com/sitemap.xml', product: /\/minister-[^/]+\.html$/, kind: 'page' },
+  { shop: 'brothers.com.bd', sitemap: 'https://www.brothers.com.bd/sitemap.xml', product: ONE_LEVEL, kind: 'page' },
+  { shop: 'gadstyle.com', sitemap: 'https://www.gadstyle.com/sitemap_index.xml', product: /\/item\/\d+\/[^/]+\/?$/, kind: 'page' }
 ];

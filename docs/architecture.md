@@ -23,12 +23,12 @@ dependencies: TypeScript is the only package, and it is only used to build.
                                      └───────────────────────────┬───────────────────────────┘
                                                                  │ robots.txt checked, ~1 req/s per shop
                                                                  ▼
-                                                     30 Bangladeshi shop websites
+                                                     51 Bangladeshi shop websites
 ```
 
 ## The three ways a price reaches the screen
 
-1. **The price list (instant).** The crawler reads every product page of 30 hand-checked shops
+1. **The price list (instant).** The crawler reads every product page of 51 hand-checked shops
    from their sitemaps and saves the price, stock, photo and time it was read. The server loads
    that list into a SQLite database and answers searches from it in milliseconds. See
    [search.md](search.md) and [crawler.md](crawler.md).
@@ -69,7 +69,7 @@ server/                    everything the Node server runs
 ├── recheck.mjs            re-reads the shop pages behind a search's results
 ├── freshen.mjs            re-reads popular products' pages through the day
 ├── crawler.mjs            crawls one shop from its sitemap
-├── index-shops.mjs        the 37 shops the list is built from, checked by hand
+├── index-shops.mjs        the 51 shops the list is built from, checked by hand
 ├── sitemap.mjs            product pages from a shop's sitemap
 ├── page-price.mjs         reads one clear taka price, stock and photo from a page
 ├── robots.mjs             robots.txt rules

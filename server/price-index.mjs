@@ -7,6 +7,7 @@
 
 import { createReadStream, createWriteStream } from 'node:fs';
 import { readFile, rename, stat, unlink, writeFile } from 'node:fs/promises';
+import { performance } from 'node:perf_hooks';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { DatabaseSync } from 'node:sqlite';
@@ -187,18 +188,86 @@ const KIND_WORDS = new Set([
   'remote', 'filter', 'filters', 'gimbal', 'mount', 'stand', 'holder', 'dock', 'hub', 'bag', 'replacement', 'parts'
 ]);
 
-export function createPriceIndex(input, { now = Date.now, maxAgeMs = 7 * 24 * 60 * 60 * 1000, maxOffers = 300 } = {}) {
-  const shopNames = Object.keys(input?.shops ?? {});
-  const updatedAt = input?.updatedAt ?? null;
+function createDatabaseBuilder({ loadedAt, maxAgeMs }) {
+  const built = new DatabaseSync('');
+  built.exec(SCHEMA);
+  const addEntry = built.prepare(`INSERT INTO entries VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+  const addWord = built.prepare(`INSERT INTO words VALUES (?, ?, ?)`);
+  const products = new Map();
+  const counts = new Map();
+  const spellings = new Map();
+  let nextId = 0;
+  built.exec('BEGIN');
+
+  return {
+    add(entry) {
+      if (!entry || typeof entry !== 'object') return false;
+      if (loadedAt - Date.parse(entry.checkedAt) > maxAgeMs || !isPlausibleProductPage(entry.url, entry.name)) return false;
+      const id = nextId++;
+      /* Lists crawled before names were fully decoded still hold "&quot;" and "&#x2122;". */
+      const name = cleanProductTitle(decodeEntities(String(entry.name ?? '')));
+      const key = productKey(name);
+      addEntry.run(id, entry.shop ?? null, entry.url ?? null, name, entry.price ?? null,
+        typeof entry.inStock === 'boolean' ? Number(entry.inStock) : null, entry.checkedAt ?? null,
+        Date.parse(entry.checkedAt) || null, entry.image || null, key);
+      const inName = wordSet(name);
+      const all = wordSet(`${name} ${entry.url}`);
+      for (const word of inName) all.add(word);
+      for (const word of all) addWord.run(word, id, inName.has(word) ? 1 : 0);
+      for (const word of inName) counts.set(word, (counts.get(word) ?? 0) + 1);
+      countSpellings(name, spellings);
+      if (key.length >= 3) {
+        const product = products.get(key) ?? { key, names: [], shops: new Set(), count: 0 };
+        if (product.names.length < 3) product.names.push(name);
+        product.shops.add(entry.shop);
+        product.count++;
+        products.set(key, product);
+      }
+      return true;
+    },
+    size: () => nextId,
+    *finish() {
+      const ranked = [...products.values()].sort((a, b) => b.shops.size - a.shops.size || b.count - a.count);
+      products.clear();
+      const addProduct = built.prepare(`INSERT INTO products VALUES (?, ?, ?, ?)`);
+      const addProductWord = built.prepare(`INSERT INTO product_words VALUES (?, ?)`);
+      for (let pid = 0; pid < ranked.length; pid++) {
+        const { key, names, shops } = ranked[pid];
+        addProduct.run(pid, displayName(key, names), key, shops.size);
+        for (const word of new Set(key.split(' '))) addProductWord.run(word, pid);
+        if (pid % 1000 === 999) yield;
+      }
+      ranked.length = 0;
+      const addCount = built.prepare('INSERT INTO word_counts VALUES (?, ?)');
+      let step = 0;
+      for (const [word, n] of counts) {
+        addCount.run(word, n);
+        if (++step % 2000 === 0) yield;
+      }
+      counts.clear();
+      built.exec('COMMIT');
+      yield;
+      const builtSpeller = createSpeller([], spellings);
+      return { db: built, speller: builtSpeller };
+    },
+    abort() {
+      if (built.isOpen) built.close();
+    }
+  };
+}
+
+export function createPriceIndex(input, { now = Date.now, maxAgeMs = 7 * 24 * 60 * 60 * 1000, maxOffers = 300, prebuilt = null } = {}) {
+  const shopNames = prebuilt?.shopNames ?? Object.keys(input?.shops ?? {});
+  const updatedAt = prebuilt ? prebuilt.updatedAt : (input?.updatedAt ?? null);
   /* Prices too old to show are not kept at all: the file keeps them for the crawl. */
   const loadedAt = now();
-  let source = Object.values(input?.shops ?? {}).flatMap(shop => shop.entries ?? [])
+  let source = prebuilt ? null : Object.values(input?.shops ?? {}).flatMap(shop => shop.entries ?? [])
     .filter(entry => !(loadedAt - Date.parse(entry.checkedAt) > maxAgeMs) && isPlausibleProductPage(entry.url, entry.name));
-  const size = source.length;
+  const size = prebuilt ? prebuilt.size : source.length;
 
-  let db = null;
+  let db = prebuilt?.db ?? null;
   /* Learned from the names while the database is built. */
-  let speller = null;
+  let speller = prebuilt?.speller ?? null;
   let shelves = null;
   let shelvedAt = -Infinity;
   let rebuilding = null;
@@ -225,60 +294,15 @@ export function createPriceIndex(input, { now = Date.now, maxAgeMs = 7 * 24 * 60
   /* The database, filled a few hundred listings per step. The listings are then let go: from
      here on they are read from disk. */
   const database = stepwise(function* () {
-    const built = new DatabaseSync('');
-    built.exec(SCHEMA);
-    const addEntry = built.prepare(`INSERT INTO entries VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
-    const addWord = built.prepare(`INSERT INTO words VALUES (?, ?, ?)`);
-    const products = new Map();
-    const counts = new Map();
-    const spellings = new Map();
-    built.exec('BEGIN');
-    for (let id = 0; id < source.length; id++) {
-      const entry = source[id];
-      /* Lists crawled before names were fully decoded still hold "&quot;" and "&#x2122;". */
-      const name = cleanProductTitle(decodeEntities(String(entry.name ?? '')));
-      const key = productKey(name);
-      addEntry.run(id, entry.shop ?? null, entry.url ?? null, name, entry.price ?? null,
-        typeof entry.inStock === 'boolean' ? Number(entry.inStock) : null, entry.checkedAt ?? null,
-        Date.parse(entry.checkedAt) || null, entry.image || null, key);
-      const inName = wordSet(name);
-      const all = wordSet(`${name} ${entry.url}`);
-      for (const word of inName) all.add(word);
-      for (const word of all) addWord.run(word, id, inName.has(word) ? 1 : 0);
-      for (const word of inName) counts.set(word, (counts.get(word) ?? 0) + 1);
-      countSpellings(name, spellings);
-      if (key.length >= 3) {
-        const product = products.get(key) ?? { key, names: [], shops: new Set(), count: 0 };
-        if (product.names.length < 3) product.names.push(name);
-        product.shops.add(entry.shop);
-        product.count++;
-        products.set(key, product);
-      }
-      if (id % 250 === 249) yield;
+    const builder = createDatabaseBuilder({ loadedAt, maxAgeMs });
+    for (let i = 0; i < source.length; i++) {
+      builder.add(source[i]);
+      if (i % 250 === 249) yield;
     }
     source = null;
-    const ranked = [...products.values()].sort((a, b) => b.shops.size - a.shops.size || b.count - a.count);
-    products.clear();
-    const addProduct = built.prepare(`INSERT INTO products VALUES (?, ?, ?, ?)`);
-    const addProductWord = built.prepare(`INSERT INTO product_words VALUES (?, ?)`);
-    for (let pid = 0; pid < ranked.length; pid++) {
-      const { key, names, shops } = ranked[pid];
-      addProduct.run(pid, displayName(key, names), key, shops.size);
-      for (const word of new Set(key.split(' '))) addProductWord.run(word, pid);
-      if (pid % 1000 === 999) yield;
-    }
-    ranked.length = 0;
-    const addCount = built.prepare('INSERT INTO word_counts VALUES (?, ?)');
-    let step = 0;
-    for (const [word, n] of counts) {
-      addCount.run(word, n);
-      if (++step % 2000 === 0) yield;
-    }
-    counts.clear();
-    built.exec('COMMIT');
-    yield;
-    speller = createSpeller([], spellings);
-    return built;
+    const finished = yield* builder.finish();
+    speller = finished.speller;
+    return finished.db;
   });
   const ready = () => (db ??= database.get());
 
@@ -752,16 +776,22 @@ export function createPriceIndex(input, { now = Date.now, maxAgeMs = 7 * 24 * 60
 
     /** Builds the database in slices so the first visitor never waits. */
     warm() {
+      if (db) return Promise.resolve();
       return runInSlices((function* () {
         yield* database.warm();
         ready();
       })());
     },
 
-    /** Lets the database go, deleting its file. */
+    /** Lets the database and cached answers go, deleting its file. */
     close() {
       statements.clear();
+      answers.clear();
+      kinds.clear();
+      shelves = null;
+      speller = null;
       if (db?.isOpen) db.close();
+      db = null;
     }
   };
 
@@ -777,7 +807,7 @@ export function createPriceIndex(input, { now = Date.now, maxAgeMs = 7 * 24 * 60
       if (shop in counts) counts[shop] = n;
     }
     /* A page of listings at a time, so the list is never all in memory at once. */
-    const page = statement('SELECT id, shop, name FROM entries WHERE id > ? AND checked_ms >= ? ORDER BY id LIMIT 2000');
+    const page = statement('SELECT id, shop, name, pkey FROM entries WHERE id > ? AND checked_ms >= ? ORDER BY id LIMIT 2000');
     const freshEntries = (function* () {
       for (let after = -1; ;) {
         const rows = page.all(after, fresh);
@@ -814,6 +844,364 @@ export function createPriceIndex(input, { now = Date.now, maxAgeMs = 7 * 24 * 60
   return index;
 }
 
+const ABORTED = Symbol('aborted');
+const isWs = code => code === 32 || code === 10 || code === 13 || code === 9;
+
+/**
+ * Streams a price-list JSON file directly without holding the whole file or its `checked` maps in
+ * memory: parsing a 63+ MB price list with JSON.parse spiked V8's heap above 215 MB (near Render's
+ * 252 MB free-plan cap), whereas streaming each entry straight into SQLite keeps peak heap low
+ * however many shops and products are added.
+ */
+async function streamIndexFile(file, { onEntry, shouldAbort = null }) {
+  const stream = createReadStream(file, { encoding: 'utf8', highWaterMark: 64 * 1024 });
+  const iter = stream[Symbol.asyncIterator]();
+  let buf = '';
+  let pos = 0;
+  const bad = () => { throw new Error(`${file} is not a price list`); };
+
+  async function pull(keepFrom = pos) {
+    if (shouldAbort?.()) throw ABORTED;
+    if (keepFrom > 0) {
+      buf = buf.slice(keepFrom);
+      pos -= keepFrom;
+    }
+    const next = await iter.next();
+    if (next.done) return false;
+    buf += next.value;
+    return true;
+  }
+
+  function tryWs() {
+    while (pos < buf.length && isWs(buf.charCodeAt(pos))) pos++;
+    return pos < buf.length ? buf.charCodeAt(pos) : -1;
+  }
+
+  async function ws() {
+    for (;;) {
+      const c = tryWs();
+      if (c !== -1) return c;
+      if (!(await pull(pos))) return -1;
+    }
+  }
+
+  async function skipString() {
+    pos++;
+    let esc = false;
+    for (;;) {
+      while (pos < buf.length) {
+        const c = buf.charCodeAt(pos++);
+        if (esc) { esc = false; continue; }
+        if (c === 92) { esc = true; continue; }
+        if (c === 34) return;
+        if (c < 32) bad();
+      }
+      if (!(await pull(pos))) bad();
+    }
+  }
+
+  async function readString() {
+    if ((tryWs() !== -1 ? buf.charCodeAt(pos) : await ws()) !== 34) bad();
+    if (pos > 16_384) { buf = buf.slice(pos); pos = 0; }
+    let start = pos;
+    let scan = pos + 1;
+    let esc = false;
+    for (;;) {
+      while (scan < buf.length) {
+        const c = buf.charCodeAt(scan++);
+        if (esc) { esc = false; continue; }
+        if (c === 92) { esc = true; continue; }
+        if (c === 34) {
+          const raw = buf.slice(start, scan);
+          pos = scan;
+          try { return JSON.parse(raw); } catch { bad(); }
+        }
+        if (c < 32) bad();
+      }
+      if (start > 0) {
+        buf = buf.slice(start);
+        scan -= start;
+        pos = 0;
+        start = 0;
+      }
+      if (buf.length > 2_000_000 || !(await pull(0))) bad();
+    }
+  }
+
+  async function readPrimitive() {
+    if ((tryWs() !== -1 ? buf.charCodeAt(pos) : await ws()) === -1) bad();
+    if (pos > 16_384) { buf = buf.slice(pos); pos = 0; }
+    for (;;) {
+      let end = pos;
+      while (end < buf.length) {
+        const c = buf.charCodeAt(end);
+        if (isWs(c) || c === 44 || c === 125 || c === 93) {
+          if (end === pos) bad();
+          const raw = buf.slice(pos, end);
+          pos = end;
+          try { return JSON.parse(raw); } catch { bad(); }
+        }
+        end++;
+      }
+      if (buf.length - pos > 128) bad();
+      if (!(await pull(pos))) {
+        if (buf.length === pos) bad();
+        const raw = buf.slice(pos);
+        pos = buf.length;
+        try { return JSON.parse(raw); } catch { bad(); }
+      }
+    }
+  }
+
+  async function skipValue() {
+    const stack = ['VAL'];
+    while (stack.length) {
+      if (stack.length > 128) bad();
+      const state = stack.pop();
+      const c = tryWs() !== -1 ? buf.charCodeAt(pos) : await ws();
+      if (c === -1) bad();
+      if (state === 'VAL') {
+        if (c === 34) await skipString();
+        else if (c === 123) { pos++; stack.push('OBJ_FIRST'); }
+        else if (c === 91) { pos++; stack.push('ARR_FIRST'); }
+        else await readPrimitive();
+      } else if (state === 'OBJ_FIRST') {
+        if (c === 125) { pos++; continue; }
+        if (c !== 34) bad();
+        await skipString();
+        if ((tryWs() !== -1 ? buf.charCodeAt(pos) : await ws()) !== 58) bad();
+        pos++;
+        stack.push('OBJ_AFTER', 'VAL');
+      } else if (state === 'OBJ_AFTER') {
+        if (c === 125) { pos++; continue; }
+        if (c !== 44) bad();
+        pos++;
+        if ((tryWs() !== -1 ? buf.charCodeAt(pos) : await ws()) !== 34) bad();
+        await skipString();
+        if ((tryWs() !== -1 ? buf.charCodeAt(pos) : await ws()) !== 58) bad();
+        pos++;
+        stack.push('OBJ_AFTER', 'VAL');
+      } else if (state === 'ARR_FIRST') {
+        if (c === 93) { pos++; continue; }
+        stack.push('ARR_AFTER', 'VAL');
+      } else if (state === 'ARR_AFTER') {
+        if (c === 93) { pos++; continue; }
+        if (c !== 44) bad();
+        pos++;
+        stack.push('ARR_AFTER', 'VAL');
+      }
+    }
+  }
+
+  function tryReadObject() {
+    if (tryWs() !== 123) return undefined;
+    let scan = pos + 1;
+    let depth = 1;
+    let inStr = false;
+    let esc = false;
+    while (scan < buf.length) {
+      const c = buf.charCodeAt(scan++);
+      if (inStr) {
+        if (esc) esc = false;
+        else if (c === 92) esc = true;
+        else if (c === 34) inStr = false;
+        else if (c < 32) bad();
+      } else if (c === 34) inStr = true;
+      else if (c === 123) depth++;
+      else if (c === 125 && --depth === 0) {
+        const raw = buf.slice(pos, scan);
+        pos = scan;
+        try { return JSON.parse(raw); } catch { bad(); }
+      }
+    }
+    return undefined;
+  }
+
+  async function readObject() {
+    const fast = tryReadObject();
+    if (fast !== undefined) return fast;
+    if ((tryWs() !== -1 ? buf.charCodeAt(pos) : await ws()) !== 123) bad();
+    if (pos > 16_384) { buf = buf.slice(pos); pos = 0; }
+    let start = pos;
+    let scan = pos + 1;
+    let depth = 1;
+    let inStr = false;
+    let esc = false;
+    for (;;) {
+      while (scan < buf.length) {
+        const c = buf.charCodeAt(scan++);
+        if (inStr) {
+          if (esc) esc = false;
+          else if (c === 92) esc = true;
+          else if (c === 34) inStr = false;
+          else if (c < 32) bad();
+        } else if (c === 34) inStr = true;
+        else if (c === 123) depth++;
+        else if (c === 125 && --depth === 0) {
+          const raw = buf.slice(start, scan);
+          pos = scan;
+          try { return JSON.parse(raw); } catch { bad(); }
+        }
+      }
+      if (start > 0) {
+        buf = buf.slice(start);
+        scan -= start;
+        pos = 0;
+        start = 0;
+      }
+      if (buf.length > 2_000_000 || !(await pull(0))) bad();
+    }
+  }
+
+  async function parseShop() {
+    if ((tryWs() !== -1 ? buf.charCodeAt(pos) : await ws()) !== 123) bad();
+    pos++;
+    let c = tryWs() !== -1 ? buf.charCodeAt(pos) : await ws();
+    if (c === 125) { pos++; return; }
+    for (;;) {
+      const field = await readString();
+      if ((tryWs() !== -1 ? buf.charCodeAt(pos) : await ws()) !== 58) bad();
+      pos++;
+      if (field === 'entries') {
+        const next = tryWs() !== -1 ? buf.charCodeAt(pos) : await ws();
+        if (next === 110) {
+          if ((await readPrimitive()) !== null) bad();
+        } else {
+          if (next !== 91) bad();
+          pos++;
+          let itemChar = tryWs() !== -1 ? buf.charCodeAt(pos) : await ws();
+          if (itemChar === 93) {
+            pos++;
+          } else {
+            for (;;) {
+              const entry = tryReadObject() ?? await readObject();
+              const pause = onEntry(entry);
+              if (pause) await pause;
+              itemChar = tryWs();
+              if (itemChar === -1) itemChar = await ws();
+              if (itemChar === 93) { pos++; break; }
+              if (itemChar !== 44) bad();
+              pos++;
+            }
+          }
+        }
+      } else {
+        await skipValue();
+      }
+      c = tryWs() !== -1 ? buf.charCodeAt(pos) : await ws();
+      if (c === 125) { pos++; return; }
+      if (c !== 44) bad();
+      pos++;
+    }
+  }
+
+  const shopNames = [];
+  let updatedAt = null;
+  let hasVersion = false;
+  let hasShops = false;
+
+  try {
+    if ((await ws()) !== 123) bad();
+    pos++;
+    let c = tryWs() !== -1 ? buf.charCodeAt(pos) : await ws();
+    if (c !== 125) {
+      for (;;) {
+        const key = await readString();
+        if ((tryWs() !== -1 ? buf.charCodeAt(pos) : await ws()) !== 58) bad();
+        pos++;
+        if (key === 'version') {
+          if ((await readPrimitive()) !== 1) bad();
+          hasVersion = true;
+        } else if (key === 'updatedAt') {
+          const valChar = tryWs() !== -1 ? buf.charCodeAt(pos) : await ws();
+          if (valChar === 34) updatedAt = await readString();
+          else if ((await readPrimitive()) === null) updatedAt = null;
+          else bad();
+        } else if (key === 'shops') {
+          if (hasShops) bad();
+          hasShops = true;
+          if ((tryWs() !== -1 ? buf.charCodeAt(pos) : await ws()) !== 123) bad();
+          pos++;
+          let sc = tryWs() !== -1 ? buf.charCodeAt(pos) : await ws();
+          if (sc === 125) {
+            pos++;
+          } else {
+            for (;;) {
+              shopNames.push(await readString());
+              if ((tryWs() !== -1 ? buf.charCodeAt(pos) : await ws()) !== 58) bad();
+              pos++;
+              await parseShop();
+              sc = tryWs() !== -1 ? buf.charCodeAt(pos) : await ws();
+              if (sc === 125) { pos++; break; }
+              if (sc !== 44) bad();
+              pos++;
+            }
+          }
+        } else {
+          await skipValue();
+        }
+        c = tryWs() !== -1 ? buf.charCodeAt(pos) : await ws();
+        if (c === 125) break;
+        if (c !== 44) bad();
+        pos++;
+      }
+    }
+    pos++;
+    if (!hasVersion || !hasShops || (await ws()) !== -1) bad();
+    return { shopNames, updatedAt };
+  } finally {
+    stream.destroy();
+  }
+}
+
+/**
+ * Builds a `createPriceIndex` directly from `file` in slices without loading the full JSON into V8
+ * heap. A missing file returns an empty index; a damaged one closes its temporary database and
+ * throws; an aborted build (`shouldAbort()`) closes its temporary database and resolves to `null`.
+ */
+export async function loadPriceIndexFromFile(file, { now = Date.now, maxAgeMs = 7 * 24 * 60 * 60 * 1000, maxOffers = 300, shouldAbort = null } = {}) {
+  const loadedAt = now();
+  const builder = createDatabaseBuilder({ loadedAt, maxAgeMs });
+  let sliceAt = performance.now();
+  let seen = 0;
+  try {
+    const meta = await streamIndexFile(file, {
+      shouldAbort,
+      onEntry: entry => {
+        if (shouldAbort?.()) throw ABORTED;
+        builder.add(entry);
+        if (++seen % 250 === 0 && performance.now() - sliceAt >= 6) {
+          return new Promise(resolve => setTimeout(resolve, 3)).then(() => {
+            sliceAt = performance.now();
+            if (shouldAbort?.()) throw ABORTED;
+          });
+        }
+        return null;
+      }
+    });
+    const finished = await runInSlices((function* () {
+      const steps = builder.finish();
+      for (;;) {
+        if (shouldAbort?.()) throw ABORTED;
+        const next = steps.next();
+        if (next.done) return next.value;
+        yield next.value;
+      }
+    })());
+    return createPriceIndex(null, {
+      now,
+      maxAgeMs,
+      maxOffers,
+      prebuilt: { db: finished.db, speller: finished.speller, size: builder.size(), shopNames: meta.shopNames, updatedAt: meta.updatedAt }
+    });
+  } catch (error) {
+    builder.abort();
+    if (error === ABORTED) return null;
+    if (error.code === 'ENOENT') return createPriceIndex(null, { now, maxAgeMs, maxOffers });
+    throw error;
+  }
+}
+
 /**
  * Search over the saved list that follows new crawls without a restart. The file is checked at
  * most once per `checkEveryMs`, and a damaged one is skipped: the last good list keeps serving.
@@ -825,53 +1213,70 @@ export function watchIndexFile(file, { now = Date.now, checkEveryMs = 30_000, lo
   let refreshing = null;
   let loads = 0;
 
+  function install(loaded, generation) {
+    if (!loaded || generation !== loads) {
+      loaded?.close();
+      return false;
+    }
+    const previous = index;
+    index = loaded;
+    log(`price list: ${loaded.size} prices from ${loaded.shops} shops`);
+    /* The home page keeps the last list's shelves until the new ones are built. */
+    loaded.adoptShelves(previous);
+    /* A price re-check that started on the last list may still be reading shop pages. */
+    setTimeout(() => previous.close(), 2 * 60 * 1000).unref?.();
+    return true;
+  }
+
+  async function finishLoad(loaded) {
+    try {
+      await loaded.rebuildShelves();
+    } catch (error) {
+      if (index !== loaded) {
+        log(`price list not reloaded: ${error.message}`);
+        loaded.close();
+        return;
+      }
+    }
+    if (index !== loaded) return;
+    /* Then whatever should follow a new list, such as finding photos its cards lack. */
+    Promise.resolve().then(() => onLoad(loaded)).catch(error => log(`after loading the price list: ${error.message}`));
+  }
+
   async function doRefresh() {
     checkedAt = now();
     const version = await stat(file).then(info => `${info.mtimeMs}:${info.size}`, () => 'none');
     if (version === loadedVersion) return;
-    try {
-      const loaded = createPriceIndex(await loadIndexFile(file), { now, ...options });
+    if (version === 'none') {
       loadedVersion = version;
-      /* A list that changes again while this one is built is built too; only the newest may
-         take over, or a slower older build would finish last and replace it. */
-      const generation = ++loads;
-      /* The first list is searched at once, built on demand if a search comes first. A newer one
-         is built a slice at a time in the background while the last keeps answering, so no
-         search waits on it; then it takes over. */
-      const takeOver = () => {
-        if (generation !== loads) {
-          loaded.close();
-          return false;
-        }
-        const previous = index;
-        index = loaded;
-        log(`price list: ${loaded.size} prices from ${loaded.shops} shops`);
-        /* The home page keeps the last list's shelves until the new ones are built. */
-        loaded.adoptShelves(previous);
-        /* A price re-check that started on the last list may still be reading shop pages. */
-        setTimeout(() => previous.close(), 10 * 60 * 1000).unref?.();
-        return true;
-      };
-      const first = index.size === 0;
-      if (first) takeOver();
-      setTimeout(async () => {
-        try {
-          await loaded.warm();
-          if (!first && !takeOver()) return;
-          await loaded.rebuildShelves();
-        } catch (error) {
-          if (index !== loaded) {
-            log(`price list not reloaded: ${error.message}`);
-            loaded.close();
-            return;
-          }
-        }
-        /* Then whatever should follow a new list, such as finding photos its cards lack. */
-        Promise.resolve().then(() => onLoad(loaded)).catch(error => log(`after loading the price list: ${error.message}`));
-      }, 0).unref?.();
-    } catch (error) {
-      log(`price list not reloaded: ${error.message}`);
+      return;
     }
+    /* A list that changes again while this one is built is built too; only the newest may
+       take over, or a slower older build would finish last and replace it. */
+    const generation = ++loads;
+    loadedVersion = version;
+    const first = index.size === 0;
+    if (first) {
+      try {
+        const loaded = await loadPriceIndexFromFile(file, { now, ...options, shouldAbort: () => generation !== loads });
+        if (!install(loaded, generation)) return;
+        setTimeout(() => { void finishLoad(loaded); }, 0).unref?.();
+      } catch (error) {
+        log(`price list not reloaded: ${error.message}`);
+      }
+      return;
+    }
+    /* A newer list streams into SQLite in slices in the background while the last keeps answering,
+       so no search waits on it and peak heap stays well under Render's cap; then it takes over. */
+    setTimeout(async () => {
+      try {
+        const loaded = await loadPriceIndexFromFile(file, { now, ...options, shouldAbort: () => generation !== loads });
+        if (!install(loaded, generation)) return;
+        await finishLoad(loaded);
+      } catch (error) {
+        log(`price list not reloaded: ${error.message}`);
+      }
+    }, 0).unref?.();
   }
 
   function refresh() {

@@ -182,7 +182,7 @@ export function productKey(name) {
     .replace(/[^a-z0-9+ ]+/g, ' ')
     .replace(/\s+/g, ' ').trim()
     .split(' ').slice(0, 6).join(' ');
-  if (keyCache.size >= 120_000) keyCache.clear();
+  if (keyCache.size >= 8_000) keyCache.clear();
   keyCache.set(raw, computed);
   return computed;
 }
@@ -251,7 +251,7 @@ export function* discoverCategoriesSteps(entries, rules = CATEGORY_RULES) {
   const groups = new Map();
   for (const entry of entries) {
     yield;
-    const key = productKey(entry.name);
+    const key = entry.pkey ?? productKey(entry.name);
     if (key.split(' ').length < 2 || key.length < 5) continue;
     const group = groups.get(key) ?? { shops: new Set(), names: [], count: 0 };
     group.shops.add(entry.shop);

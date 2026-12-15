@@ -13,7 +13,7 @@ import { mergeGroups } from '../server/live-search.mjs';
 import { matchesQuery } from '../server/matching.mjs';
 import { countsLine, pageMeta, robotsTxt, sitemapXml, withCounts, withMeta } from '../server/seo.mjs';
 import { createFreshener, freshenOrder } from '../server/freshen.mjs';
-import { createPriceIndex, loadIndexFile, pullIndexFile, saveIndexFile, watchIndexFile } from '../server/price-index.mjs';
+import { createPriceIndex, loadIndexFile, loadPriceIndexFromFile, pullIndexFile, saveIndexFile, watchIndexFile } from '../server/price-index.mjs';
 import { parseSitemap, productPages } from '../server/sitemap.mjs';
 
 const urlset = urls => `<?xml version="1.0"?><urlset>${urls.map(url => `<url><loc>${url}</loc><lastmod>2026-11-20</lastmod></url>`).join('')}</urlset>`;
@@ -1188,4 +1188,82 @@ test('a processor or graphics card gets one key however each shop words it', asy
     const key = productKey(name);
     assert.equal(productKey(displayName(key, [name])), key, name);
   }
+});
+
+test('loadPriceIndexFromFile streams large lists past checked maps and rejects truncated JSON', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'daamkhoj-stream-'));
+  const file = path.join(dir, 'list.json');
+  const missing = await loadPriceIndexFromFile(file, { now: () => NOW });
+  assert.equal(missing.size, 0);
+  missing.close();
+
+  const checked = Object.fromEntries(Array.from({ length: 1500 }, (_, i) => [`https://a.bd/no-price-${i}`, '2026-11-21T01:00:00.000Z']));
+  const entries = Array.from({ length: 600 }, (_, i) => entry(i % 2 ? 'a.bd' : 'b.bd', `Galaxy A55 5G 8/256GB "${i}"`, 44000 + (i % 500)));
+  const raw = {
+    updatedAt: '2026-11-21T06:00:00.000Z',
+    shops: {
+      'a.bd': { crawledAt: '2026-11-21T06:00:00.000Z', stats: { listed: 2000, priced: 300 }, checked, entries: entries.filter(e => e.shop === 'a.bd') },
+      'b.bd': { entries: entries.filter(e => e.shop === 'b.bd'), checked: {}, crawledAt: '2026-11-21T06:00:00.000Z' },
+      'empty.bd': { entries: null }
+    },
+    version: 1
+  };
+  await writeFile(file, JSON.stringify(raw));
+
+  const streamed = await loadPriceIndexFromFile(file, { now: () => NOW });
+  const inMemory = createPriceIndex(raw, { now: () => NOW });
+  assert.equal(streamed.size, inMemory.size);
+  assert.equal(streamed.shops, 3);
+  assert.equal(streamed.updatedAt, '2026-11-21T06:00:00.000Z');
+  assert.deepEqual(streamed.search('galaxy a55'), inMemory.search('galaxy a55'));
+  streamed.close();
+  inMemory.close();
+
+  const aborted = await loadPriceIndexFromFile(file, { now: () => NOW, shouldAbort: () => true });
+  assert.equal(aborted, null);
+
+  for (const broken of ['{"version":1,"shops":{"a.bd":{"entries":[', '{"version":2,"shops":{}}', '{"version":1}']) {
+    await writeFile(file, broken);
+    await assert.rejects(loadPriceIndexFromFile(file, { now: () => NOW }), /not a price list/);
+  }
+});
+
+test('readPage strips a trailing og:site_name suffix from product names', async () => {
+  const { cleanProductTitle, readPage } = await import('../server/page-price.mjs');
+  const html = `<html><head>
+    <title>Sony Alpha A7 IV Mirrorless Camera - The Camera House</title>
+    <meta property="og:site_name" content="The Camera House">
+    <script type="application/ld+json">${JSON.stringify({
+      '@type': 'Product',
+      name: 'Sony Alpha A7 IV Mirrorless Camera - The Camera House',
+      offers: { price: 245000, priceCurrency: 'BDT', availability: 'https://schema.org/InStock' }
+    })}</script>
+  </head><body><h1>Sony Alpha A7 IV Mirrorless Camera - The Camera House</h1></body></html>`;
+  const parsed = readPage(html);
+  assert.equal(parsed.name, 'Sony Alpha A7 IV Mirrorless Camera');
+  assert.equal(parsed.price, 245000);
+  assert.equal(cleanProductTitle("Valdus VL40 Pro Women's Smart Watch | TechStudio", 'Tech Studio'), "Valdus VL40 Pro Women's Smart Watch");
+  assert.equal(cleanProductTitle('Sony A7 IV - Price in BD - The Camera House', 'The Camera House'), 'Sony A7 IV');
+  assert.equal(cleanProductTitle('Sony A7 IV - The Camera House | Price in BD', 'The Camera House'), 'Sony A7 IV');
+  assert.equal(cleanProductTitle('Logitech Zone-Vibe', 'Vibe'), 'Logitech Zone-Vibe');
+  const apostropheSite = readPage(`<html><head><title>MacBook Air M4 - Ryan's Computers</title>
+    <meta property="og:site_name" content="Ryan's Computers">
+    <script type="application/ld+json">${JSON.stringify({ '@type': 'Product', name: "MacBook Air M4 - Ryan's Computers", offers: { price: 145000, priceCurrency: 'BDT' } })}</script>
+  </head></html>`);
+  assert.equal(apostropheSite.name, 'MacBook Air M4');
+});
+
+test('home page links 48px-multiple favicons, /favicon.ico, presentation-attribute SVG, and Organization logo + image for Google Search', async () => {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const html = await readFile(path.join(root, 'dist', 'index.html'), 'utf8');
+  for (const href of ['/favicon.ico', '/assets/favicon-48.png', '/assets/favicon-96.png', '/assets/favicon-192.png', '/assets/favicon-taka.svg', '/assets/apple-touch-icon.png']) {
+    assert.ok(html.includes(`href="${href}"`), `missing ${href} link in index.html`);
+  }
+  const svg = await readFile(path.join(root, 'dist', 'assets', 'favicon-taka.svg'), 'utf8');
+  assert.match(svg, /width="48"\s+height="48"/);
+  assert.match(svg, /<path class="tag" fill="#10b981"/);
+  const meta = await pageMeta(new URL('https://damkhoj.tech/'), { base: 'https://damkhoj.tech', search: async () => null });
+  const org = meta.jsonLd['@graph'].find(node => node['@type'] === 'Organization');
+  assert.equal(org.logo.url, 'https://damkhoj.tech/assets/logo-512.png');
+  assert.equal(org.image, 'https://damkhoj.tech/assets/logo-512.png');
 });
