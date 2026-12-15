@@ -5,8 +5,11 @@
 
    with times as ISO strings. Searching it needs no network and no paid request. */
 
-import { createReadStream, createWriteStream } from 'node:fs';
-import { readFile, rename, stat, unlink, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { constants, createReadStream, createWriteStream } from 'node:fs';
+import { copyFile, mkdtemp, open, readFile, readdir, rename, rm, stat, unlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -139,11 +142,12 @@ export async function pullIndexFile(url, file, { fetchImpl = fetch, timeoutMs = 
    file when it loads and deleted when it closes. On Render's 512 MB plan the list held in memory,
    with the tables that made it fast, used about 100 MB of a 252 MB heap at 109k prices and once
    ran it out. On disk it costs a few MB of cache, however long the list grows. */
-const SCHEMA = `
+const PRAGMAS = `
   PRAGMA journal_mode = OFF;
   PRAGMA synchronous = OFF;
   PRAGMA temp_store = FILE;
-  PRAGMA cache_size = -8000;
+  PRAGMA cache_size = -8000;`;
+const SCHEMA = `${PRAGMAS}
   CREATE TABLE entries (
     id INTEGER PRIMARY KEY, shop TEXT, url TEXT, name TEXT, price REAL, in_stock INTEGER,
     checked_at TEXT, checked_ms REAL, image TEXT, pkey TEXT);
@@ -188,8 +192,10 @@ const KIND_WORDS = new Set([
   'remote', 'filter', 'filters', 'gimbal', 'mount', 'stand', 'holder', 'dock', 'hub', 'bag', 'replacement', 'parts'
 ]);
 
-function createDatabaseBuilder({ loadedAt, maxAgeMs }) {
-  const built = new DatabaseSync('');
+/* `databaseFile` keeps the database in a named file, with what the speller learned, so a later
+   start can open it (prepareIndex); without one it is private and goes when it closes. */
+function createDatabaseBuilder({ loadedAt, maxAgeMs, databaseFile = '' }) {
+  const built = new DatabaseSync(databaseFile);
   built.exec(SCHEMA);
   const addEntry = built.prepare(`INSERT INTO entries VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   const addWord = built.prepare(`INSERT INTO words VALUES (?, ?, ?)`);
@@ -245,6 +251,14 @@ function createDatabaseBuilder({ loadedAt, maxAgeMs }) {
         if (++step % 2000 === 0) yield;
       }
       counts.clear();
+      if (databaseFile) {
+        built.exec('CREATE TABLE spellings (id INTEGER PRIMARY KEY, word TEXT, n INTEGER); CREATE TABLE prepared (value TEXT)');
+        const addSpelling = built.prepare('INSERT INTO spellings (word, n) VALUES (?, ?)');
+        for (const [word, n] of spellings) {
+          addSpelling.run(word, n);
+          if (++step % 2000 === 0) yield;
+        }
+      }
       built.exec('COMMIT');
       yield;
       const builtSpeller = createSpeller([], spellings);
@@ -268,8 +282,8 @@ export function createPriceIndex(input, { now = Date.now, maxAgeMs = 7 * 24 * 60
   let db = prebuilt?.db ?? null;
   /* Learned from the names while the database is built. */
   let speller = prebuilt?.speller ?? null;
-  let shelves = null;
-  let shelvedAt = -Infinity;
+  let shelves = prebuilt?.shelves ?? null;
+  let shelvedAt = prebuilt?.shelvedAt ?? -Infinity;
   let rebuilding = null;
   /* Set when a re-check changed a price, so the shelves catch up within minutes, not an hour. */
   let shelvesStale = false;
@@ -679,6 +693,7 @@ export function createPriceIndex(input, { now = Date.now, maxAgeMs = 7 * 24 * 60
     shops: shopNames.length,
     /** When the list was saved, for a health check to see how old the prices are. */
     updatedAt,
+    describe: () => ({ size, shopNames, updatedAt }),
 
     /** `partial` while the last word may still be half typed; `closest` to fall back to a broader
         search rather than nothing, for a shopper (never for merging with a web search). */
@@ -764,6 +779,9 @@ export function createPriceIndex(input, { now = Date.now, maxAgeMs = 7 * 24 * 60
 
     currentShelves: () => shelves,
 
+    /** Whether there are shelves that aren't due to be built again. */
+    shelvesReady: () => Boolean(shelves) && !shelvesDue(),
+
     /** Listings whose names or addresses hold every one of `words` and that aren't out of stock,
         cheapest first: the build advisor's candidates (server/advisor.mjs). */
     listingsWith(words, limit = 600) {
@@ -792,6 +810,7 @@ export function createPriceIndex(input, { now = Date.now, maxAgeMs = 7 * 24 * 60
       speller = null;
       if (db?.isOpen) db.close();
       db = null;
+      void prebuilt?.discard?.();
     }
   };
 
@@ -1159,9 +1178,9 @@ async function streamIndexFile(file, { onEntry, shouldAbort = null }) {
  * heap. A missing file returns an empty index; a damaged one closes its temporary database and
  * throws; an aborted build (`shouldAbort()`) closes its temporary database and resolves to `null`.
  */
-export async function loadPriceIndexFromFile(file, { now = Date.now, maxAgeMs = 7 * 24 * 60 * 60 * 1000, maxOffers = 300, shouldAbort = null } = {}) {
+export async function loadPriceIndexFromFile(file, { now = Date.now, maxAgeMs = 7 * 24 * 60 * 60 * 1000, maxOffers = 300, shouldAbort = null, databaseFile = '' } = {}) {
   const loadedAt = now();
-  const builder = createDatabaseBuilder({ loadedAt, maxAgeMs });
+  const builder = createDatabaseBuilder({ loadedAt, maxAgeMs, databaseFile });
   let sliceAt = performance.now();
   let seen = 0;
   try {
@@ -1202,6 +1221,112 @@ export async function loadPriceIndexFromFile(file, { now = Date.now, maxAgeMs = 
   }
 }
 
+/** Where a list's prepared database is kept: beside it, "price-index.json" → "price-index.db". */
+export const preparedFileFor = file => `${file.replace(/\.json$/, '')}.db`;
+
+/* What a prepared database was made from: the list (its size and both ends, which hold the time
+   it was saved) and this folder's code, whose rules decide what goes in the database. */
+async function preparedFrom(file) {
+  const hash = createHash('sha256');
+  const list = await open(file);
+  try {
+    const { size } = await list.stat();
+    hash.update(`${size}|`);
+    const piece = Buffer.alloc(4096);
+    for (const at of [0, Math.max(0, size - piece.length)]) {
+      const { bytesRead } = await list.read(piece, 0, piece.length, at);
+      hash.update(piece.subarray(0, bytesRead));
+    }
+  } finally {
+    await list.close();
+  }
+  for (const name of (await readdir(import.meta.dirname)).filter(name => name.endsWith('.mjs')).sort()) {
+    hash.update(name).update(await readFile(path.join(import.meta.dirname, name)));
+  }
+  return hash.digest('hex');
+}
+
+/**
+ * Builds a list's database and home page shelves ahead of time and saves them beside it, for
+ * openPreparedIndex. `npm run build` runs it, so a deploy's slow work is done before the new
+ * server starts: at start, on Render's 0.15 CPU, it kept every search waiting for minutes.
+ */
+export async function prepareIndex(file, { now = Date.now, ...options } = {}) {
+  const target = preparedFileFor(file);
+  const temporary = `${target}.${process.pid}.tmp`;
+  const from = await preparedFrom(file);
+  await rm(temporary, { force: true });
+  let index = null;
+  try {
+    index = await loadPriceIndexFromFile(file, { now, ...options, databaseFile: temporary });
+    const shelvedAt = now();
+    const shelves = await index.rebuildShelves();
+    const { size, shopNames, updatedAt } = index.describe();
+    index.close();
+    const db = new DatabaseSync(temporary);
+    try {
+      db.prepare('INSERT INTO prepared VALUES (?)').run(JSON.stringify({ from, size, shopNames, updatedAt, shelvedAt, shelves }));
+    } finally {
+      db.close();
+    }
+    await rename(temporary, target);
+    return { file: target, size, shops: shopNames.length };
+  } catch (error) {
+    index?.close();
+    await rm(temporary, { force: true });
+    throw error;
+  }
+}
+
+/* A copy goes when its index closes; a server stopped before that leaves it behind, so each start
+   clears the copies of servers no longer running (the number in the folder's name is theirs). */
+const COPY_DIR = /^daamkhoj-list-(\d+)-/;
+async function clearOldCopies() {
+  for (const name of await readdir(tmpdir())) {
+    const pid = Number(COPY_DIR.exec(name)?.[1]);
+    if (!pid || pid === process.pid) continue;
+    try {
+      process.kill(pid, 0);
+    } catch (error) {
+      if (error.code === 'ESRCH') await rm(path.join(tmpdir(), name), { recursive: true, force: true });
+    }
+  }
+}
+
+/**
+ * The index prepareIndex saved for this list, or null when there is none or it was made from
+ * another list or other code. It is opened as a private copy, because re-checked prices are
+ * written to it.
+ */
+export async function openPreparedIndex(file, { now = Date.now, ...options } = {}) {
+  const prepared = preparedFileFor(file);
+  if (!await stat(prepared).catch(() => null)) return null;
+  const from = await preparedFrom(file);
+  await clearOldCopies().catch(() => {});
+  const dir = await mkdtemp(path.join(tmpdir(), `daamkhoj-list-${process.pid}-`));
+  const discard = () => rm(dir, { recursive: true, force: true }).catch(() => {});
+  let db = null;
+  try {
+    const copy = path.join(dir, 'list.db');
+    await copyFile(prepared, copy, constants.COPYFILE_FICLONE);
+    db = new DatabaseSync(copy);
+    db.exec(PRAGMAS);
+    const saved = JSON.parse(db.prepare('SELECT value FROM prepared').get()?.value ?? 'null');
+    if (saved?.from !== from) {
+      db.close();
+      await discard();
+      return null;
+    }
+    const spellings = new Map();
+    for (const { word, n } of db.prepare('SELECT word, n FROM spellings ORDER BY id').iterate()) spellings.set(word, n);
+    return createPriceIndex(null, { now, ...options, prebuilt: { ...saved, db, speller: createSpeller([], spellings), discard } });
+  } catch (error) {
+    if (db?.isOpen) db.close();
+    await discard();
+    throw error;
+  }
+}
+
 /**
  * Search over the saved list that follows new crawls without a restart. The file is checked at
  * most once per `checkEveryMs`, and a damaged one is skipped: the last good list keeps serving.
@@ -1230,7 +1355,7 @@ export function watchIndexFile(file, { now = Date.now, checkEveryMs = 30_000, lo
 
   async function finishLoad(loaded) {
     try {
-      await loaded.rebuildShelves();
+      if (!loaded.shelvesReady()) await loaded.rebuildShelves();
     } catch (error) {
       if (index !== loaded) {
         log(`price list not reloaded: ${error.message}`);
@@ -1258,7 +1383,13 @@ export function watchIndexFile(file, { now = Date.now, checkEveryMs = 30_000, lo
     const first = index.size === 0;
     if (first) {
       try {
-        const loaded = await loadPriceIndexFromFile(file, { now, ...options, shouldAbort: () => generation !== loads });
+        /* The database the build made for this list, if there is one: ready in a moment. */
+        const prepared = await openPreparedIndex(file, { now, ...options }).catch(error => {
+          log(`prepared price list not used: ${error.message}`);
+          return null;
+        });
+        const loaded = prepared
+          ?? await loadPriceIndexFromFile(file, { now, ...options, shouldAbort: () => generation !== loads });
         if (!install(loaded, generation)) return;
         setTimeout(() => { void finishLoad(loaded); }, 0).unref?.();
       } catch (error) {

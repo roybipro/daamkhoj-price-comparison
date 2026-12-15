@@ -13,7 +13,7 @@ import { mergeGroups } from '../server/live-search.mjs';
 import { matchesQuery } from '../server/matching.mjs';
 import { countsLine, pageMeta, robotsTxt, sitemapXml, withCounts, withMeta } from '../server/seo.mjs';
 import { createFreshener, freshenOrder } from '../server/freshen.mjs';
-import { createPriceIndex, loadIndexFile, loadPriceIndexFromFile, pullIndexFile, saveIndexFile, watchIndexFile } from '../server/price-index.mjs';
+import { createPriceIndex, loadIndexFile, loadPriceIndexFromFile, openPreparedIndex, prepareIndex, preparedFileFor, pullIndexFile, saveIndexFile, watchIndexFile } from '../server/price-index.mjs';
 import { parseSitemap, productPages } from '../server/sitemap.mjs';
 
 const urlset = urls => `<?xml version="1.0"?><urlset>${urls.map(url => `<url><loc>${url}</loc><lastmod>2026-11-20</lastmod></url>`).join('')}</urlset>`;
@@ -939,6 +939,52 @@ test('crawlShop remembers unpriced pages so they do not starve priced pages, and
   });
   assert.equal(preserved.entries.length, 1, 'unreachable robots.txt must not wipe saved prices');
   assert.equal(preserved.stats.failed, 2);
+});
+
+test('a list prepared by the build answers like one loaded at start, and only for the list it was made from', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'prepared-'));
+  const file = path.join(dir, 'price-index.json');
+  const list = price => ({ version: 1, shops: {
+    'a.bd': { entries: [entry('a.bd', 'Samsung Galaxy A16 5G 8/256GB', price)] },
+    'b.bd': { entries: [entry('b.bd', 'Samsung Galaxy A16 5G 8/256GB', 29000)] }
+  } });
+  const options = { now: () => NOW };
+  const cheapest = index => index.search('galaxy a16').groups[0].offers[0].price;
+  await saveIndexFile(file, list(30000));
+  assert.equal(await openPreparedIndex(file, options), null, 'nothing prepared yet');
+
+  await prepareIndex(file, options);
+  assert.deepEqual((await readdir(dir)).sort(), ['price-index.db', 'price-index.json'], 'no half-made file is left');
+  const prepared = await openPreparedIndex(file, options);
+  const loaded = await loadPriceIndexFromFile(file, options);
+  assert.equal(prepared.shelvesReady(), true, 'the home page has its shelves at once');
+  assert.deepEqual(prepared.currentShelves(), JSON.parse(JSON.stringify(loaded.browse())));
+  assert.deepEqual([prepared.size, prepared.shops, prepared.updatedAt], [loaded.size, loaded.shops, loaded.updatedAt]);
+  for (const query of ['galaxy a16', 'samsng galaxy', 'phones under 30k', 'gala']) {
+    assert.deepEqual(prepared.search(query, { partial: true }), loaded.search(query, { partial: true }), query);
+  }
+
+  /* Re-checked prices go to the server's own copy, never into the prepared file. */
+  const [offer] = prepared.search('galaxy a16').groups[0].offers;
+  prepared.update([{ url: offer.url, price: 25000, inStock: true, checkedAt: new Date(NOW).toISOString() }]);
+  assert.equal(cheapest(prepared), 25000);
+  const again = await openPreparedIndex(file, options);
+  assert.equal(cheapest(again), 29000);
+  for (const index of [prepared, loaded, again]) index.close();
+
+  await saveIndexFile(file, list(28000));
+  assert.equal(await openPreparedIndex(file, options), null, 'another list needs its own');
+});
+
+test('a damaged prepared list is passed over: the server builds its own from the list', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'prepared-'));
+  const file = path.join(dir, 'price-index.json');
+  await saveIndexFile(file, { version: 1, shops: { 'a.bd': { entries: [entry('a.bd', 'Galaxy A16', 20000)] } } });
+  await writeFile(preparedFileFor(file), 'not a database');
+  const logged = [];
+  const search = watchIndexFile(file, { now: () => NOW, log: line => logged.push(line) });
+  assert.equal((await search('galaxy a16')).priced, 1);
+  assert.match(logged[0], /prepared price list not used/);
 });
 
 test('watchIndexFile concurrent cold-start requests wait for the initial load', async () => {

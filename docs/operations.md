@@ -23,8 +23,12 @@ Render's own auto-deploy doesn't fire for this repository, so the hook is the on
 trigger. To deploy by hand: Render dashboard → *daamkhoj* → *Manual Deploy*. Changing an
 environment variable on Render also deploys the latest `main`.
 
-A deploy takes 1–2 minutes. The new server answers at once; the home page shelves come back
-within about a minute (it shows the last shelves meanwhile).
+A deploy takes 1–2 minutes. `npm run build` also runs `tools/prepare-index.mjs`, which builds the
+price list's search database and home page shelves into `data/price-index.db`. The new server opens
+that instead of building its own, which at 0.15 CPU kept every search waiting about 3 minutes. The
+file is only used for the exact list and `server/` code it was made from; if it is missing, damaged
+or out of date, the server builds its own as before. Look for `prepared the price list` in the
+build log.
 
 ## Environment variables
 
