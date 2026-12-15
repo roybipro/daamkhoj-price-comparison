@@ -209,9 +209,8 @@ test('a card\'s brand is read from its name, product lines included, and the hom
   const view = state => browseView({ state: { shelf: '', brand: '', shelfLimit: 40, ...state } }, data);
   const names = html => [...html.matchAll(/class="pc-name">([^<]+)</g)].map(found => found[1]);
 
-  /* The home page lists each category's brands, and a chip opens that category with that brand. */
-  assert.match(view({}), /Shop by brand[\s\S]*data-act="shelf" data-id="phones" data-brand="Xiaomi"/);
-  assert.match(view({}), /data-act="shelf" data-id="laptops" data-brand="Lenovo"/);
+  /* Brands are picked inside a category, not on the home page. */
+  assert.doesNotMatch(view({}), /Shop by brand|brand-chip/, 'the home page has no brand list');
   assert.deepEqual(names(view({ shelf: 'phones', brand: 'Xiaomi' })), ['Redmi Note 14', 'Redmi 15']);
   assert.match(view({ shelf: 'phones' }), /data-act="brand" data-id="Xiaomi" aria-pressed="false"/);
   /* A brand in a category narrows its cards; with no category, it shows every one of that brand's products. */

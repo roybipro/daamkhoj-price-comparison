@@ -240,22 +240,6 @@ function brandChips(cards: BrowseCard[], chosen: string, label: string): string 
   </div>`;
 }
 
-/* The home page's brands, grouped by category: each chip opens that category with only that
-   brand's products, so "Xiaomi" under Phones shows Xiaomi phones, not their chargers. */
-function brandSection(shelves: BrowseShelf[]): string {
-  const rows = shelves
-    .map(shelf => ({ shelf, brands: brandCounts(shelf.cards.map(item => item.name)).slice(0, 12) }))
-    .filter(row => row.brands.length >= 2);
-  if (!rows.length) return '';
-  return `<section class="shelf brand-section" aria-labelledby="brand-h"><div class="shelf-head"><div><h2 id="brand-h">Shop by brand</h2>
-    <span class="shelf-sub">Pick a category, then a brand</span></div></div>
-    <div class="brand-rows">${rows.map(({ shelf, brands }) => `<div class="brand-row">
-      <button class="brand-cat" data-act="shelf" data-id="${escapeHtml(shelf.id)}" data-brand="">${icon(shelf.id, 18)}<span>${escapeHtml(shelf.label)}</span></button>
-      <div class="brand-bar" role="group" aria-label="${escapeHtml(`Brands in ${shelf.label}`)}">${brands.map(({ brand, count }) =>
-        `<button class="brand-chip" data-act="shelf" data-id="${escapeHtml(shelf.id)}" data-brand="${escapeHtml(brand)}">${escapeHtml(brand)}<span class="n num">${count}</span></button>`).join('')}</div>
-    </div>`).join('')}</div></section>`;
-}
-
 /** The Shops tab: the shops whose prices are in the list, and how many each has. */
 export function shopsView(data: BrowseData): string {
   return `<div class="lead"><h2>The ${data.shops.length} shops we read prices from</h2>
@@ -295,13 +279,13 @@ export function browseView(ctx: RenderContext, data: BrowseData): string {
   const shown = chosen ? ofBrand(chosen.cards) : [];
   const heading = chosen ? (brand ? (chosen.id ? `${brand} · ${chosen.label}` : `All ${brand} products`) : chosen.label) : '';
 
-  /* The home page opens with the promises, a card per category and the brands; once one is open,
+  /* The home page opens with the promises and a card per category; once one is open,
      a row of category tabs and a row of brand chips narrow the cards. */
   return `${chosen ? `<div class="cat-tabs" role="tablist" aria-label="Categories">${tabs.map(tab =>
       `<button role="tab" class="cat-tab" data-act="shelf" data-id="${escapeHtml(tab.id)}" aria-selected="${tab.id === chosen.id}">
         ${icon(tab.id || 'all', 22)}<span>${escapeHtml(tab.label)}</span><span class="n num">${tab.count}</span></button>`).join('')}</div>
       ${brandChips(chosen.cards, brand, `Brands in ${chosen.label}`)}`
-      : `${savedShelf()}${benefits(data)}${categoryTiles(ordered)}${brandSection(ordered)}`}
+      : `${savedShelf()}${benefits(data)}${categoryTiles(ordered)}`}
 
     ${chosen
       ? `<section class="shelf"><div class="shelf-head"><h2>${escapeHtml(heading)}</h2>
