@@ -59,7 +59,7 @@ export async function pageMeta(url, { base, search, counts }) {
   }
   if (!query) {
     return {
-      title: `${SITE_NAME} — compare prices across Bangladesh's online shops | দামখোঁজ`,
+      title: `${SITE_NAME}: compare prices across Bangladesh's online shops | দামখোঁজ`,
       description: `Find the lowest price for phones, laptops, gadgets and more. DaamKhoj lines up prices from ${counts?.shops ? `${counts.shops} Bangladeshi online shops` : "Bangladesh's online shops"}, read from each shop's own website.`,
       canonical: `${base}/`,
       /* The site and who runs it, so search engines can tell this DaamKhoj (a price comparison
@@ -117,7 +117,7 @@ export async function pageMeta(url, { base, search, counts }) {
   const display = displayQuery(name, offers.map(offer => offer.title ?? ''));
   const image = offers.find(offer => offer.image)?.image;
   return {
-    title: `${display} price in Bangladesh — from ${taka(low)} at ${shops} ${shops === 1 ? 'shop' : 'shops'} | ${SITE_NAME}`,
+    title: `${display} price in Bangladesh: from ${taka(low)} at ${shops} ${shops === 1 ? 'shop' : 'shops'} | ${SITE_NAME}`,
     description: `${display}: ${offers.length} ${offers.length === 1 ? 'price' : 'prices'} from ${shops} Bangladeshi ${shops === 1 ? 'shop' : 'shops'}, lowest ${taka(low)} at ${cheapest.shop}. Each price is read from the shop's own website, with the time it was checked.`,
     canonical: searchUrl(base, query),
     ...(image && /^https:\/\//.test(image) ? { image } : {}),

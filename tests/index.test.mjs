@@ -1005,7 +1005,7 @@ test('search engines get robots.txt, one sitemap address per product, and a head
   ];
   const search = async query => ({ query, groups: query === 'lg monitor' ? [{ offers }] : [] });
   const meta = await pageMeta(new URL('https://x/?q=lg+monitor'), { base, search });
-  assert.equal(meta.title, 'LG Monitor price in Bangladesh — from ৳11,500 at 2 shops | DaamKhoj');
+  assert.equal(meta.title, 'LG Monitor price in Bangladesh: from ৳11,500 at 2 shops | DaamKhoj');
   assert.equal(meta.canonical, 'https://example.test/?q=lg+monitor');
   assert.equal(meta.jsonLd.offers.lowPrice, 11500);
   assert.equal(meta.jsonLd.offers.offers[1].availability, 'https://schema.org/OutOfStock');

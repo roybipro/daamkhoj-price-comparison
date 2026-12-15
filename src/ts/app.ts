@@ -445,11 +445,19 @@ function toggleCompare(id: string): void {
   render();
 }
 
+/** A short fade when the content is replaced by another page, not when prices update in place.
+    It starts part-visible, so a slow phone never shows an empty page. */
+function fadeIn(): void {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  dom.out.animate([{ opacity: .3 }, { opacity: 1 }], { duration: 160, easing: 'ease-out' });
+}
+
 function setView(next: string | undefined): void {
   if (next !== 'results' && next !== 'stores' && next !== 'compare' && next !== 'how' && next !== 'build') return;
   takeStep();
   state.view = next;
   render();
+  fadeIn();
   window.scrollTo({ top: 0 });
 }
 
@@ -479,6 +487,7 @@ const actions: Record<string, (trigger: HTMLElement) => void> = {
     if (trigger.dataset.brand !== undefined) state.brand = trigger.dataset.brand;
     state.shelfLimit = 40;
     render();
+    fadeIn();
   },
   brand: trigger => { takeStep(); state.brand = trigger.dataset.id ?? ''; state.shelfLimit = 40; render(); },
   moreCards: () => { state.shelfLimit += 40; render(); },
@@ -488,6 +497,7 @@ const actions: Record<string, (trigger: HTMLElement) => void> = {
     state.product = trigger.dataset.id ?? '';
     render();
     window.scrollTo({ top: 0, behavior: 'instant' });
+    fadeIn();
     /* Opening a product reads every shop's price for it again. */
     liveRequest?.abort();
     liveRequest = new AbortController();

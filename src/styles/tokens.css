@@ -1,5 +1,5 @@
-/* Design tokens: a bright storefront look. Soft grey page, white rounded cards with soft
-   shadows, near-black buttons, green for lowest prices. Montserrat for headings, menu and prices,
+/* Design tokens: a bright storefront look. Soft grey page, flat white rounded cards with
+   a hairline edge (a shadow only on hover), near-black buttons, green for lowest prices. Montserrat for headings, menu and prices,
    Lato for text, Hind Siliguri for Bangla. */
 
 :root {
@@ -75,8 +75,8 @@
 
   --selection: rgba(17, 112, 63, .2);
 
-  --shadow: 0 13px 34px rgba(31, 35, 48, .08), inset 0 1px 0 rgba(255, 255, 255, .98);
-  --shadow-hover: 0 18px 40px rgba(31, 35, 48, .13), inset 0 1px 0 rgba(255, 255, 255, .98);
+  --shadow: 0 0 0 1px var(--line-2);
+  --shadow-hover: 0 0 0 1px var(--line), 0 8px 24px rgba(31, 35, 48, .08);
   --overlay-shadow: 0 20px 48px -12px rgba(31, 35, 48, .25);
   --ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--brand);
 
@@ -162,8 +162,8 @@
 
   --selection: rgba(92, 196, 137, .28);
 
-  --shadow: 0 13px 34px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .04);
-  --shadow-hover: 0 18px 40px rgba(0, 0, 0, .6), inset 0 1px 0 rgba(255, 255, 255, .06);
+  --shadow: 0 0 0 1px var(--line-2);
+  --shadow-hover: 0 0 0 1px var(--line), 0 8px 24px rgba(0, 0, 0, .4);
   --overlay-shadow: 0 14px 36px -14px rgba(0, 0, 0, .8);
   --ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--brand);
 }
